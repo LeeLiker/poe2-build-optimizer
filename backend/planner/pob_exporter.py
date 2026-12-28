@@ -21,17 +21,22 @@ _build_trade_url = build_trade_url
 # ---------------------------------------------------------------------------
 
 _STARTER_RARE_WEAPON_MAP: dict[str, str] = {
-    "bow": "Warbow",
+    "bow": "Gemini Bow",
     "two hand mace": "Massive Greathammer",
     "one hand mace": "Massive Greathammer",
     "mace": "Massive Greathammer",
+    "two hand sword": "Balanced Longsword",
+    "dual swords": "Molten Shortsword",
+    "one hand sword": "Molten Shortsword",
+    "sword": "Molten Shortsword",
     "crossbow": "Elegant Crossbow",
     "quarterstaff": "Dreaming Quarterstaff",
     "spear": "Guardian Spear",
-    "sword": "Broadsword",
-    "axe": "Rusted Axe",
-    "dagger": "Rusted Dagger",
-    "claw": "Plain Claw",
+    "dagger": "Crescent Dagger",
+    "claw": "Talon Claw",
+    "flail": "Abyssal Flail",
+    "staff": "Chiming Staff",
+    "axe": "Massive Greathammer",
 }
 
 _SLOT_ICON_MAP: dict[str, str] = {
@@ -259,7 +264,19 @@ def _build_starter_gear_xml(
 
     reqs_low = " ".join(str(r) for r in weapon_reqs).lower()
     is_bow = "bow" in reqs_low and "crossbow" not in reqs_low
-    is_two_handed = any(k in reqs_low for k in ("two hand", "quarterstaff", "crossbow", "staff", "greatclub"))
+    is_unarmed_only = bool(weapon_reqs) and all(
+        "unarmed" in str(r).lower() for r in weapon_reqs
+    )
+    # Prefer Two Hand Sword when both Dual Swords & Two Hand Sword are allowed (e.g. Cyclone)
+    preferred_req = ""
+    if any("two hand sword" in str(r).lower() for r in weapon_reqs):
+        preferred_req = "two hand sword"
+    elif weapon_reqs:
+        preferred_req = str(weapon_reqs[0]).lower()
+    is_two_handed = any(
+        k in (preferred_req or reqs_low)
+        for k in ("two hand", "quarterstaff", "crossbow", "staff", "greatclub")
+    )
 
     items_parts: list[str] = []
     item_set_slots: list[str] = []
@@ -282,7 +299,9 @@ def _build_starter_gear_xml(
         return "\n".join(parts) + "\n"
 
     # Weapon 1
-    if is_spell:
+    if is_unarmed_only:
+        item_set_slots.append('<Slot itemId="0" name="Weapon 1"/>')
+    elif is_spell:
         lvl_line = (
             f"+3 to Level of all {primary_ele.title()} Spell Skills"
             if primary_ele in ("fire", "cold", "lightning", "chaos")
@@ -302,8 +321,7 @@ def _build_starter_gear_xml(
             sockets="S",
         ))
     else:
-        first_req = str(weapon_reqs[0]) if weapon_reqs else "bow"
-        base_name = _STARTER_RARE_WEAPON_MAP.get(first_req.lower(), "Gemini Bow" if is_bow else "Massive Greathammer")
+        base_name = _STARTER_RARE_WEAPON_MAP.get(preferred_req, "Gemini Bow" if is_bow else "Massive Greathammer")
         if base_name == "Warbow":
             base_name = "Gemini Bow"
         _add_slot("Weapon 1", _rare(
@@ -314,7 +332,9 @@ def _build_starter_gear_xml(
         ))
 
     # Weapon 2
-    if is_spell:
+    if is_unarmed_only:
+        item_set_slots.append('<Slot itemId="0" name="Weapon 2"/>')
+    elif is_spell:
         _add_slot("Weapon 2", _rare(
             "Starter Focus",
             "Tasalian Focus",
@@ -754,8 +774,9 @@ def _compute_synergy_score(
 def _is_disallowed_default_support(
     supp: dict[str, Any],
     defense_archetype: str = "",
+    is_poison: bool = False,
 ) -> bool:
-    """Reject solo-only conditionals (e.g. Uhtred's Exodus), lineage boss gems, and ES life-sacrifice traps."""
+    """Reject solo-only conditionals (e.g. Uhtred's Exodus), lineage boss gems, ES life-sacrifice traps, and Brutality on Poison."""
     name_l = str(supp.get("name") or "").strip().lower()
     desc_l = str(supp.get("description") or "").lower()
     tags_l = {str(t).lower() for t in (supp.get("tags") or [])}
@@ -770,6 +791,9 @@ def _is_disallowed_default_support(
     if "es" in (defense_archetype or "").lower() and (
         "extraction" == name_l or "sacrifice a portion of your life" in desc_l
     ):
+        return True
+    # Brutality blocks all Chaos/Elemental damage — destroys Poison builds!
+    if is_poison and ("brutality" in name_l or "deal no elemental or chaos" in desc_l):
         return True
     return False
 
@@ -787,6 +811,9 @@ def select_best_supports(
     main_types = set(main_skill_entry.get("skill_types") or [])
     dna = dna_result.get("dna") or dna_result if isinstance(dna_result, dict) else {}
     def_arch = str(dna.get("defense_archetype") or "")
+    main_desc_l = str(main_skill_entry.get("description") or "").lower()
+    mechs_l = {str(m).lower() for m in (dna.get("mechanics") or [])}
+    is_poison = ("poison" in mechs_l) or ("poison" in main_desc_l)
     dna_with_types = {**dna, "skill_types": list(main_types)}
 
     # Filter and score
@@ -794,7 +821,7 @@ def select_best_supports(
     seen_families: dict[str, dict[str, Any]] = {}
 
     for supp in supports:
-        if _is_disallowed_default_support(supp, def_arch):
+        if _is_disallowed_default_support(supp, def_arch, is_poison=is_poison):
             continue
         # Check exclude_skill_types
         exclude_types = set(supp.get("exclude_skill_types") or [])
@@ -895,7 +922,7 @@ def select_best_supports(
                         "granted_effect_id": cs.get("granted_effect_id") or eff,
                     }
                     dps_pct = round(_safe_float(row.get("dps_pct"), 0.0), 2)
-                    if _is_disallowed_default_support(merged, def_arch):
+                    if _is_disallowed_default_support(merged, def_arch, is_poison=is_poison):
                         # Only save non-solo Lineage gems as emergency fallback if < top_n exist
                         m_tags = {str(t).lower() for t in (merged.get("tags") or [])}
                         m_name = str(merged.get("name") or "").lower()
@@ -911,7 +938,12 @@ def select_best_supports(
                     seen_fam.add(fam_key)
                     verified.append(_make_support_result(merged, dps_pct, dps_pct, True))
 
-                pool = [v for v in verified if _safe_float(v.get("dps_pct"), 0.0) > 0.5]
+                strong = [v for v in verified if _safe_float(v.get("dps_pct"), 0.0) > 0.5]
+                # If PoB2 returned 0.0% for every legal support (e.g. buff/fuel skills like Eclipse/Incinerate),
+                # NEVER return alphabetical 0% supports ("Abiding Hex") — fall back to DNA synergy picks!
+                if not strong:
+                    raise RuntimeError("No positive PoB2 support deltas; using DNA synergy fallback")
+                pool = list(strong)
                 if len(pool) < top_n:
                     pool.extend(v for v in verified if v not in pool)
                 if len(pool) < top_n:
@@ -1456,14 +1488,33 @@ def generate_full_plan(
         if ascs:
             resolved_ascendancy = (ascs[0].get("name") or "").strip()
 
-    # 3. Build passive route
+    # 3. Override Blood Mage to Life-based defense archetype when user leaves defense_pref on "auto"
+    if (
+        defense_pref == "auto"
+        and (resolved_ascendancy or "").strip().lower() == "blood mage"
+        and isinstance(kit_analysis.get("dna"), dict)
+    ):
+        kit_analysis = {
+            **kit_analysis,
+            "dna": {**kit_analysis["dna"], "defense_archetype": "life_armour"},
+        }
+        sw = dict(kit_analysis["dna"].get("stat_weights") or {})
+        sw["life"] = 0.28
+        sw["energy_shield"] = 0.08
+        kit_analysis["dna"]["stat_weights"] = sw
+
+    # 3b. Build passive route
     route = build_passive_route(
         dna_result=kit_analysis,
         class_name=resolved_class or "",
         ascendancy=resolved_ascendancy or "",
         tree_data=tree_data,
         target_level=target_level,
-        defense_pref=defense_pref,
+        defense_pref=(
+            "life_armour"
+            if defense_pref == "auto" and (resolved_ascendancy or "").strip().lower() == "blood mage"
+            else defense_pref
+        ),
         pinned_nodes=pinned_nodes,
         excluded_nodes=excluded_nodes,
     )

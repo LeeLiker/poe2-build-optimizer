@@ -97,6 +97,18 @@ def _derive_dna(
         damage_types = ["physical"] if delivery == "attack" else ["lightning"]
 
     mechanics = sorted(t for t in main_tags if t in INTERESTING_TAGS)
+    main_desc_l = (main.get("description") or "").lower()
+    main_stypes_l = {str(t).lower() for t in (main.get("skill_types") or [])}
+    if ("poison" in main_desc_l or "necrotic poison" in main_desc_l) and "poison" not in mechanics:
+        mechanics.append("poison")
+    if "damageovertime" in main_stypes_l and "dot" not in mechanics:
+        mechanics.append("dot")
+    if ("igniting" in main_desc_l or "ignited ground" in main_desc_l) and "ignite" not in mechanics:
+        mechanics.append("ignite")
+    if "readiedskill" in main_stypes_l and "readiedskill" not in mechanics:
+        mechanics.append("readiedskill")
+    if "ambush" in main_desc_l and "ambush" not in mechanics:
+        mechanics.append("ambush")
 
     color = main.get("color")
     req_str = int(main.get("req_str") or 0)
@@ -181,8 +193,18 @@ def _build_stat_weights(
     w["extra_damage"] = 3.2
     w["more_damage"] = 4.0
 
-    if any(dt in ("chaos", "fire") for dt in dts):
+    if any(dt in ("chaos", "fire") for dt in dts) or "poison" in mechs or "dot" in mechs:
         w["dot_damage"] = w.get("dot_damage", 0.0) + 1.2
+    if "poison" in mechs:
+        w["dot_damage"] = w.get("dot_damage", 0.0) + 2.4
+        w["ailment_effect"] = w.get("ailment_effect", 0.0) + 2.0
+        w["chaos_damage"] = w.get("chaos_damage", 0.0) + 2.2
+    if "dot" in mechs and "ignite" in mechs:
+        w["dot_damage"] = w.get("dot_damage", 0.0) + 2.8
+        w["ailment_effect"] = w.get("ailment_effect", 0.0) + 2.2
+        w["fire_damage"] = w.get("fire_damage", 0.0) + 2.0
+        w["crit_chance"] = 0.2
+        w["crit_multi"] = 0.2
     if "area" in mechs:
         w["area_damage"] = w.get("area_damage", 0.0) + 2.2
     if "projectile" in mechs:
@@ -367,15 +389,33 @@ def _missing_links(
     if total_reserved <= 70:
         delivery = dna["delivery"]
         dts = set(dna["damage_types"])
+        mechs = set(dna.get("mechanics") or [])
+        def_arch = str(dna.get("defense_archetype") or "").lower()
         if delivery == "spell":
-            add("spirit_buff", ("Archmage", "Blasphemy", "Discipline"),
-                "Spirit skill that boosts spell casting.")
+            if "chaos" in dts:
+                add("spirit_buff", ("Withering Presence", "Blasphemy", "Discipline"),
+                    "Chaos spirit aura that stacks Wither for DoT/chaos damage.")
+            else:
+                add("spirit_buff", ("Archmage", "Blasphemy", "Discipline"),
+                    "Spirit skill that boosts spell casting.")
+        elif delivery == "attack" and ("poison" in mechs or "chaos" in dts):
+            add("spirit_buff", ("Herald of Plague", "Wind Dancer", "Withering Presence"),
+                "Poison proliferation spirit buff for chaos/poison attacks.")
         elif delivery == "attack" and "fire" in dts:
-            add("spirit_buff", ("Herald of Ash",), "Fire herald synergy for attacks.")
+            add("spirit_buff", ("Herald of Ash", "Scavenged Plating", "Wind Dancer"),
+                "Fire herald synergy for attacks.")
         elif delivery == "attack" and "cold" in dts:
-            add("spirit_buff", ("Herald of Ice",), "Cold herald synergy for attacks.")
+            add("spirit_buff", ("Herald of Ice", "Wind Dancer"),
+                "Cold herald synergy for attacks.")
         elif delivery == "attack" and "lightning" in dts:
-            add("spirit_buff", ("Herald of Thunder",), "Lightning herald synergy for attacks.")
+            add("spirit_buff", ("Herald of Thunder", "Wind Dancer"),
+                "Lightning herald synergy for attacks.")
+        elif def_arch == "life_armour":
+            add("spirit_buff", ("Scavenged Plating", "Herald of Ash", "Berserk", "Overwhelming Presence"),
+                "Armour/melee spirit buff matched to Life+Armour builds.")
+        elif def_arch == "life_evasion":
+            add("spirit_buff", ("Wind Dancer", "Herald of Plague", "Herald of Ash"),
+                "Evasion spirit buff matched to Life+Evasion builds.")
         else:
             add("spirit_buff", ("Discipline", "Blasphemy"), "Generic spirit buff.")
     return links

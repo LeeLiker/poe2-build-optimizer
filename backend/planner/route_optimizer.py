@@ -303,6 +303,19 @@ def refine_route_with_pob2(
             if drop_ids & ({class_start} | pinned_set):
                 continue
 
+            # Protect pure defense notables from being stripped into glass-cannon builds in balanced/defense mode
+            if mode != "dps" and stat_weights and float(sw.get("ehp_pct") or 0.0) <= 0.0:
+                drops_pure_def = False
+                for did in drop_ids:
+                    dnd = nodes_map.get(str(did)) or {}
+                    if dnd.get("is_notable") or dnd.get("is_keystone"):
+                        d_res = score_stat_lines(dnd.get("stats") or [], stat_weights)
+                        if float(d_res["defense"]) > 0 and float(d_res["offense"]) <= float(d_res["defense"]) * 0.35:
+                            drops_pure_def = True
+                            break
+                if drops_pure_def:
+                    continue
+
             # Build add_path from add_path_map
             add_path: set[int] = set()
             for aid in add_ids:
@@ -375,12 +388,18 @@ def refine_route_with_pob2(
             add_ids = {int(x) for x in (best_addition.get("path_node_ids") or best_addition.get("node_ids") or [best_addition.get("node_id")])}
             pts = int(best_addition.get("points_needed") or best_addition.get("pts") or best_addition.get("passive_points") or 1)
 
-            # Find pts leaf-safe non-pinned, non-start nodes from passive_removals
+            # Find pts leaf-safe non-pinned, non-start (and non-pure-defense in balanced/defense mode) nodes
             removal_candidates: list[int] = []
             for rem in (opt.get("passive_removals") or []):
                 rid = int(rem.get("node_id") or rem.get("id") or 0)
                 if rid == 0 or rid == class_start or rid in pinned_set:
                     continue
+                if mode != "dps" and stat_weights:
+                    rnd = nodes_map.get(str(rid)) or {}
+                    if rnd.get("is_notable") or rnd.get("is_keystone"):
+                        r_res = score_stat_lines(rnd.get("stats") or [], stat_weights)
+                        if float(r_res["defense"]) > 0 and float(r_res["offense"]) <= float(r_res["defense"]) * 0.35:
+                            continue
                 removal_candidates.append(rid)
 
             cand_main = set(current_main)
@@ -411,9 +430,19 @@ def refine_route_with_pob2(
                     cand_base = (cand_eval or {}).get("baseline") if isinstance(cand_eval, dict) else {}
                     cand_dps = float((cand_base or {}).get("dps") or 0.0)
 
-                    # Check improvement
+                    # Check improvement respecting optimization mode (never cannibalize EHP in balanced/defense mode!)
                     current_dps = float((final_baseline or {}).get("dps") or 0.0)
-                    if cand_dps > current_dps:
+                    current_ehp = float((final_baseline or {}).get("ehp") or 0.0)
+                    cand_ehp = float((cand_base or {}).get("ehp") or 0.0)
+                    dps_pct = ((cand_dps - current_dps) / current_dps * 100.0) if current_dps > 0 else 0.0
+                    ehp_pct = ((cand_ehp - current_ehp) / current_ehp * 100.0) if current_ehp > 0 else 0.0
+                    if mode == "dps":
+                        improved = dps_pct > 0.2
+                    elif mode == "defense":
+                        improved = ehp_pct > 0.2 and dps_pct >= -1.0
+                    else:
+                        improved = (dps_pct + 0.8 * ehp_pct) > 0.3 and ehp_pct >= -0.5
+                    if improved:
                         current_main = cand_main
                         swaps_applied += 1
                         fallback_found = True

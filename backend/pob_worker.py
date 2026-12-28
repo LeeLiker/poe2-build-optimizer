@@ -127,6 +127,12 @@ local function dpsOf(o)
     if cd > 0 then return cd end
     local td = safeNum(o.TotalDPS)
     if td > 0 then return td end
+    local tdot = safeNum(o.TotalDotDPS)
+    if tdot > 0 then return tdot end
+    local idps = safeNum(o.IgniteDPS)
+    if idps > 0 then return idps end
+    local dot = safeNum(o.TotalDot)
+    if dot > 0 then return dot end
     return safeNum(o.AverageDamage)
 end
 

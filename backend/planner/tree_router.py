@@ -77,16 +77,65 @@ def _is_blood_magic(node: dict[str, Any]) -> bool:
     return "blood magic" in name_l or "blood magic" in stats_text
 
 
+_WEAPON_GATES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("quarterstaff", ("with quarterstaves", "with a quarterstaff", "quarterstaff")),
+    ("bow", ("with bows", "with a bow")),
+    ("crossbow", ("with crossbows", "with a crossbow")),
+    ("mace", ("with maces", "with a mace", "with two hand maces", "with one hand maces")),
+    ("spear", ("with spears", "with a spear")),
+    ("sword", ("with swords", "with a sword", "with two hand swords", "with one hand swords")),
+    ("axe", ("with axes", "with an axe")),
+    ("dagger", ("with daggers", "with a dagger")),
+    ("claw", ("with claws", "with a claw")),
+    ("flail", ("with flails", "with a flail")),
+)
+
+
+def _node_mismatched_weapon(
+    node_name_low: str,
+    stats_low: str,
+    delivery: str,
+    weapon_reqs: list[str] | None,
+) -> bool:
+    if not delivery:
+        return False
+    combined = f"{node_name_low} {stats_low}"
+    matched_family: str | None = None
+    for fam, phrases in _WEAPON_GATES:
+        if any(p in combined for p in phrases):
+            matched_family = fam
+            break
+    if matched_family is None:
+        return False
+    if delivery in ("spell", "minion"):
+        return True
+    reqs_l = " ".join(str(r) for r in (weapon_reqs or [])).lower()
+    if not reqs_l or "any martial" in reqs_l:
+        return False
+    if "unarmed" in reqs_l and not any(f in reqs_l for f, _ in _WEAPON_GATES):
+        return True
+    # Check if matched weapon family is allowed by skill's weapon_requirements
+    return matched_family not in reqs_l
+
+
 def _score_node_breakdown(
     node: dict[str, Any],
     stat_weights: dict[str, float],
     defense_archetype: str,
+    delivery: str = "",
+    weapon_reqs: list[str] | None = None,
+    mechanics: set[str] | None = None,
 ) -> tuple[float, float, float, float]:
     """Score a passive node strictly on profile.py's calibrated scale (no flat ES inflation!).
 
     Returns (total, offense, defense, utility).
     """
     stats = node.get("stats") or []
+    name_low = str(node.get("name") or "").lower()
+    stats_low = " ".join(str(s) for s in stats).lower()
+    if stats and _node_mismatched_weapon(name_low, stats_low, delivery, weapon_reqs):
+        return (0.0, 0.0, 0.0, 0.0)
+
     if stats:
         res = score_stat_lines(stats, stat_weights)
         offense = max(0.0, float(res["offense"]))
@@ -105,7 +154,7 @@ def _score_node_breakdown(
     notable_bonus = (10.0 if base_score >= 6.0 else min(10.0, base_score * 0.5)) if (node.get("is_notable") and base_score > 0) else 0.0
 
     # Discount unfulfilled situational / off-archetype notable stats
-    stats_low = " ".join(str(s) for s in stats).lower()
+    mechs_set = mechanics or set()
     if stats_low:
         if "infusion" in stats_low and "infusion" not in stat_weights:
             offense *= 0.15
@@ -119,6 +168,14 @@ def _score_node_breakdown(
             defense *= 0.20
             base_score *= 0.20
             notable_bonus *= 0.20
+        if "ambushing" in stats_low and "ambush" not in mechs_set:
+            offense *= 0.10
+            base_score *= 0.10
+            notable_bonus *= 0.10
+        if "while readied" in stats_low and "readiedskill" not in mechs_set:
+            offense *= 0.10
+            base_score *= 0.10
+            notable_bonus *= 0.10
 
     # Keystone handling (guarded keystones are already excluded unless compatible/pinned)
     keystone_bonus = 0.0
@@ -433,6 +490,9 @@ def build_passive_route(
         main_adj[nid] = [int(c) for c in conns if int(c) in nodes and not nodes[int(c)].get("ascendancy") and int(c) not in excluded_set]
 
     # Score all main-tree nodes with full offense/defense breakdown
+    dna_delivery = str(dna.get("delivery") or "").lower()
+    main_wreqs = list((dna_result.get("main_skill") or {}).get("weapon_requirements") or dna.get("weapon_requirements") or [])
+    dna_mechs = {str(m).lower() for m in (dna.get("mechanics") or [])}
     node_scores: dict[int, float] = {}
     node_off: dict[int, float] = {}
     node_def: dict[int, float] = {}
@@ -441,7 +501,12 @@ def build_passive_route(
             continue
         if nid in excluded_set:
             continue
-        tot, off_sc, def_sc, _ = _score_node_breakdown(nd, stat_weights, defense_archetype)
+        tot, off_sc, def_sc, _ = _score_node_breakdown(
+            nd, stat_weights, defense_archetype,
+            delivery=dna_delivery,
+            weapon_reqs=main_wreqs,
+            mechanics=dna_mechs,
+        )
         node_scores[nid] = tot
         node_off[nid] = off_sc
         node_def[nid] = def_sc
