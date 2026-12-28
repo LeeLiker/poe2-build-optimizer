@@ -147,36 +147,34 @@ def economy_index_from_cache():
     if cache_data is None:
         pytest.skip("data/economy_cache.json not found — skipping real cache test")
 
-    # Try to import EconomyIndex and load_economy_cache
-    try:
-        from backend.economy_studio.economy_index import EconomyIndex, load_economy_cache
-    except ImportError:
-        pytest.skip("EconomyIndex or load_economy_cache not importable — skipping")
+    from backend.live_economy import EconomyIndex, load_economy_cache
 
-    try:
-        idx = EconomyIndex(load_economy_cache(str(ECONOMY_CACHE_PATH)))
-    except Exception:
-        pytest.skip("Could not construct EconomyIndex from cache — skipping")
-
-    return idx
+    return EconomyIndex(load_economy_cache(str(ECONOMY_CACHE_PATH)))
 
 
 def test_market_service_real_cache(economy_index_from_cache):
-    """Verify various methods on a real EconomyIndex loaded from cache."""
+    """Verify various market_service functions on a real EconomyIndex loaded from cache."""
+    from backend.economy_studio.market_service import (
+        compute_atlas_profit,
+        get_studio_overview,
+        list_materials,
+        list_uniques,
+        scan_profitable_crafts,
+    )
+
     idx = economy_index_from_cache
 
     # --- overview ---
-    overview = idx.overview()
+    overview = get_studio_overview(idx)
     assert isinstance(overview, dict)
     counts = overview.get("counts", {})
     assert counts.get("materials", 0) > 100, f"Expected >100 materials, got {counts.get('materials')}"
     assert counts.get("uniques", 0) > 100, f"Expected >100 uniques, got {counts.get('uniques')}"
 
     # --- list_materials ---
-    essences = idx.list_materials(category="Essences", q="", sort_by="price_desc", limit=50)
+    essences = list_materials(idx, category="Essences", query="", sort_by="price_desc", limit=50)["items"]
     assert isinstance(essences, list)
     if len(essences) > 0:
-        # All returned items should be Essence-related
         for item in essences:
             name = item.get("name", "").lower()
             category = item.get("category", "").lower()
@@ -185,18 +183,17 @@ def test_market_service_real_cache(economy_index_from_cache):
             )
 
     # --- list_uniques sorted descending ---
-    top_uniques = idx.list_uniques(category="all", q="", min_div=0, sort_by="price_desc", limit=10)
+    top_uniques = list_uniques(idx, category="all", query="", min_div=0, sort_by="price_desc", limit=10)["items"]
     assert isinstance(top_uniques, list)
     if len(top_uniques) >= 2:
         prices = [item.get("price_div", item.get("div", 0)) for item in top_uniques]
-        # Verify descending order
         for i in range(len(prices) - 1):
             assert prices[i] >= prices[i + 1], (
                 f"Expected descending prices, got {prices[i]} < {prices[i+1]}"
             )
 
     # --- scan_profitable_crafts ---
-    crafts = idx.scan_profitable_crafts(fee_rate=0.02, sort_by="profit_desc")
+    crafts = scan_profitable_crafts(idx, fee_rate=0.02, sort_by="profit_desc")
     assert isinstance(crafts, list)
     assert len(crafts) >= 6, f"Expected >= 6 craft routes, got {len(crafts)}"
     for craft in crafts:
@@ -205,21 +202,17 @@ def test_market_service_real_cache(economy_index_from_cache):
         assert isinstance(roi, (int, float))
 
     # --- compute_atlas_profit ---
-    profit_12 = idx.compute_atlas_profit(maps_per_hour=12, tablet_tier="mid")
-    profit_24 = idx.compute_atlas_profit(maps_per_hour=24, tablet_tier="mid")
+    profit_12 = compute_atlas_profit(idx, maps_per_hour=12, tablet_tier="mid")
+    profit_24 = compute_atlas_profit(idx, maps_per_hour=24, tablet_tier="mid")
 
     assert isinstance(profit_12, dict)
     assert isinstance(profit_24, dict)
 
-    div_12 = profit_12.get("div_per_hour", 0)
-    div_24 = profit_24.get("div_per_hour", 0)
-
-    if div_12 > 0:
-        # 24 maps/hr should produce roughly double the div_per_hour of 12 maps/hr
-        ratio = div_24 / div_12
-        assert 1.7 <= ratio <= 2.3, (
-            f"Expected ~2x ratio for 24 vs 12 maps/hr, got {ratio:.2f}"
-        )
+    top_12 = max(s["div_per_hour"] for s in profit_12["strategies"] if s.get("unit_label", "map") == "map")
+    top_24 = max(s["div_per_hour"] for s in profit_24["strategies"] if s.get("unit_label", "map") == "map")
+    if top_12 > 0:
+        ratio = top_24 / top_12
+        assert 1.7 <= ratio <= 2.3, f"Expected ~2x ratio for 24 vs 12 maps/hr, got {ratio:.2f}"
 
 
 # ---------------------------------------------------------------------------
@@ -228,21 +221,10 @@ def test_market_service_real_cache(economy_index_from_cache):
 
 def test_studio_api_endpoints():
     """Assert HTTP 200 on all studio API endpoints via TestClient."""
-    try:
-        from backend.app import create_app
-    except ImportError:
-        pytest.skip("backend.app.create_app not importable — skipping API test")
+    from fastapi.testclient import TestClient
+    from backend.api import create_app
 
-    try:
-        from fastapi.testclient import TestClient
-    except ImportError:
-        pytest.skip("fastapi.testclient not available — skipping API test")
-
-    try:
-        app = create_app(enable_pob_engine=False)
-    except Exception as exc:
-        pytest.skip(f"Could not create app: {exc}")
-
+    app = create_app(enable_pob_engine=False)
     client = TestClient(app)
 
     # GET /api/studio/overview

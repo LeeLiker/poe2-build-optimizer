@@ -360,11 +360,21 @@ def list_uniques(
         if query_lower and query_lower not in item.get("name", "").lower():
             continue
 
-        pdiv = 0.0
+        pex = 0.0
         try:
-            pdiv = float(item.get("price_div", 0) or 0)
+            pex = float(item.get("price_ex", 0) or 0)
         except (TypeError, ValueError):
-            pdiv = 0.0
+            pex = 0.0
+
+        ex_per_div = float(_get_rates(snap).get("ex_per_div") or 0.0)
+        pdiv = 0.0
+        if pex > 0 and ex_per_div > 0:
+            pdiv = pex / ex_per_div
+        else:
+            try:
+                pdiv = float(item.get("price_div", 0) or 0)
+            except (TypeError, ValueError):
+                pdiv = 0.0
 
         # min_div filter
         if pdiv < min_div:
@@ -373,12 +383,6 @@ def list_uniques(
         # max_div filter
         if max_div is not None and pdiv > max_div:
             continue
-
-        pex = 0.0
-        try:
-            pex = float(item.get("price_ex", 0) or 0)
-        except (TypeError, ValueError):
-            pex = 0.0
 
         listing_count = 0
         try:

@@ -38,13 +38,11 @@ def _load_tree_data() -> dict:
 
 def _parse_pob_xml(xml_path: Path) -> dict:
     """Parse a PoB XML file into a parsed_build dict."""
-    try:
-        from backend.parser.pob_parser import parse_pob_xml
-    except ImportError:
-        pytest.skip("parse_pob_xml not available")
+    from backend.pob_parser import parse_pob_xml
+
     if not xml_path.exists():
         pytest.skip(f"Fixture not found: {xml_path}")
-    return parse_pob_xml(str(xml_path))
+    return parse_pob_xml(xml_path.read_text(encoding="utf-8"))
 
 
 # ===================================================================
@@ -218,18 +216,8 @@ def test_api_accessories_endpoints():
     """
     Use FastAPI TestClient to hit /api/analyze and /api/gear/accessories.
     """
-    try:
-        from fastapi.testclient import TestClient
-    except ImportError:
-        pytest.skip("fastapi not installed")
-
-    try:
-        from backend.api.app import create_app
-    except ImportError:
-        try:
-            from backend.app import create_app
-        except ImportError:
-            pytest.skip("create_app not available")
+    from fastapi.testclient import TestClient
+    from backend.api import create_app
 
     app = create_app(enable_pob_engine=False)
     client = TestClient(app)
@@ -238,7 +226,7 @@ def test_api_accessories_endpoints():
     xml_content = SAMPLE_POB2.read_text(encoding="utf-8")
     resp = client.post(
         "/api/analyze",
-        files={"file": ("sample_pob2.xml", xml_content, "application/xml")},
+        json={"build_input": xml_content, "mode": "balanced", "use_pob_engine": False},
     )
     assert resp.status_code == 200, f"POST /api/analyze returned {resp.status_code}: {resp.text}"
     data = resp.json()
@@ -249,7 +237,7 @@ def test_api_accessories_endpoints():
     # --- POST /api/gear/accessories ---
     resp2 = client.post(
         "/api/gear/accessories",
-        files={"file": ("sample_pob2.xml", xml_content, "application/xml")},
+        json={"build_input": xml_content, "mode": "balanced"},
     )
     assert resp2.status_code == 200, (
         f"POST /api/gear/accessories returned {resp2.status_code}: {resp2.text}"

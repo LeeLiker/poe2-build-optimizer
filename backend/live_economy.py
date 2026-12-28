@@ -253,7 +253,7 @@ def fetch_economy_snapshot(
         names = _name_map(payload)
         images = _image_map(payload)
         ex_scale = float(r["ex_per_primary"] or 1.0)
-        div_scale = float(r["div_per_primary"]) if r["div_per_primary"] else None
+        anchor_ex_per_div = float(anchor_rates["ex_per_div"] or 1.0)
         for line in payload.get("lines") or []:
             if not isinstance(line, dict):
                 continue
@@ -264,10 +264,10 @@ def fetch_economy_snapshot(
             disp = names.get(raw_id, raw_id)
             if raw_id.lower() == "exalted":
                 price_ex = 1.0
-                price_div = (1.0 / anchor_rates["ex_per_div"]) if anchor_rates["ex_per_div"] else 0.0
+                price_div = (1.0 / anchor_ex_per_div) if anchor_ex_per_div else 0.0
             else:
                 price_ex = pv * ex_scale
-                price_div = (pv * div_scale) if div_scale is not None else (price_ex / max(1.0, anchor_rates["ex_per_div"]))
+                price_div = price_ex / max(1.0, anchor_ex_per_div)
             vol_ex = (_num(line.get("volumePrimaryValue")) or 0.0) * ex_scale
             currency_prices[disp] = {
                 "price_ex": price_ex,
@@ -284,7 +284,7 @@ def fetch_economy_snapshot(
             continue
         r = _extract_rates(payload)
         ex_scale = float(r["ex_per_primary"] or anchor_rates["ex_per_div"] or 1.0)
-        div_scale = float(r["div_per_primary"]) if r["div_per_primary"] else None
+        anchor_ex_per_div = float(anchor_rates["ex_per_div"] or 1.0)
         for line in payload.get("lines") or []:
             if not isinstance(line, dict):
                 continue
@@ -295,7 +295,7 @@ def fetch_economy_snapshot(
             spark = line.get("sparkLine") if isinstance(line.get("sparkLine"), dict) else line.get("sparkline")
             chg = _num(spark.get("totalChange")) if isinstance(spark, dict) else None
             price_ex = pv * ex_scale
-            price_div = (pv * div_scale) if div_scale is not None else (price_ex / max(1.0, anchor_rates["ex_per_div"]))
+            price_div = price_ex / max(1.0, anchor_ex_per_div)
             unique_prices.append({
                 "name": name,
                 "base_type": str(line.get("baseType") or ""),
@@ -464,12 +464,14 @@ def sync_economy(
     league: str | None = None,
     cache_path: str | Path = DEFAULT_CACHE_PATH,
     http_get: Callable[[str], Any] | None = None,
+    history_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Fetch live economy data, persist atomically on success, else fallback to cache."""
     snap = fetch_economy_snapshot(league=league, http_get=http_get)
     if snap["currency_prices"] or snap["unique_prices"]:
         save_economy_cache(snap, cache_path)
-        _record_price_history(snap)
+        target_hist = Path(history_path) if history_path is not None else (Path(cache_path).parent / "economy_history.json")
+        _record_price_history(snap, history_path=target_hist)
         return snap
     cached = load_economy_cache(cache_path)
     return cached if cached is not None else snap

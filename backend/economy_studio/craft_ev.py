@@ -330,9 +330,8 @@ def estimate_rare_craft_vs_buy(
         _add_material(ess_name, 2, ess_ex, ess_icon)
         _add_material(chaos_name, 10, chaos_ex, chaos_icon)
         _add_material("Exalted Orb", 10, exalt_ex, exalt_icon)
-        effective_omen_ex = min(omen_ex, 650.0) if omen_ex > 1500.0 else omen_ex
-        if effective_omen_ex > 0:
-            _add_material(omen_name, 1, effective_omen_ex, omen_icon)
+        if omen_ex > 0:
+            _add_material(omen_name, 1, omen_ex, omen_icon)
         _add_material(upg_name, 8 if is_jewelry else 2, upg_ex, upg_icon)
 
     # ------------------------------------------------------------------ #
