@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# pytest
+.pytest_cache/
+
+# Compiled PoB2 data, live economy cache & local runtime state
+data/compiled/
+data/economy_cache.json
+data/live_session.json
+data/atlas_farm_session.json
+data/custom_crafts.json
+data/price_history.json
+data/economy_history.json
+data/server.log
+
+# Local agent runner logs & helper scripts
+.agent/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/

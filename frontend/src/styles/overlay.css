@@ -1,0 +1,1643 @@
+/* Obsidian Gold × Apple Liquid Glass PoE 2 Overlay Styles */
+
+.ov-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 520px;
+  min-height: 100vh;
+  margin: 0 auto;
+  background: radial-gradient(circle at 50% 0%, rgba(44, 38, 28, 0.42), #090b10 55%);
+  color: #f3f4f6;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  border: 1px solid rgba(201, 162, 92, 0.34);
+  box-sizing: border-box;
+}
+
+.ov-mini-pill {
+  min-height: 36px;
+  height: 38px;
+  max-width: 340px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 0 12px;
+  border-radius: 12px;
+  background: rgba(15, 18, 26, 0.96);
+}
+
+.ov-mini-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #e5c378;
+}
+
+.ov-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  background: linear-gradient(180deg, rgba(28, 25, 22, 0.96), rgba(14, 16, 22, 0.96));
+  border-bottom: 1px solid rgba(201, 162, 92, 0.28);
+  user-select: none;
+  cursor: grab;
+}
+
+.ov-title-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ov-brand {
+  font-size: 12px;
+  font-weight: 800;
+  color: #e5c378;
+  letter-spacing: 0.03em;
+}
+
+.ov-char-pill {
+  font-size: 11px;
+  color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov-win-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ov-win-btn {
+  width: 24px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ov-win-btn.ov-restore { color: #6ee7b7; }
+.ov-win-btn.ov-close { color: #fda4af; }
+.ov-win-btn:hover { background: rgba(255, 255, 255, 0.14); }
+
+.ov-sync-btn {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(201, 162, 92, 0.35);
+  background: rgba(201, 162, 92, 0.12);
+  color: #f0d494;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ov-sync-btn.armed {
+  border-color: rgba(52, 211, 153, 0.65);
+  background: rgba(52, 211, 153, 0.2);
+  color: #6ee7b7;
+  animation: ovPulse 1.4s infinite;
+}
+
+@keyframes ovPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.45); }
+  50% { box-shadow: 0 0 0 5px rgba(52, 211, 153, 0); }
+}
+
+.ov-status-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: rgba(12, 15, 22, 0.85);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 11px;
+}
+
+.ov-mode-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #64748b;
+}
+.ov-mode-dot.live { background: #34d399; box-shadow: 0 0 6px #34d399; }
+
+.ov-zone-txt {
+  flex: 1;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov-mode-badge {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(201, 162, 92, 0.16);
+  color: #e5c378;
+}
+
+.ov-compact-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+}
+
+.ov-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 6px 8px;
+  background: rgba(10, 12, 18, 0.9);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.ov-tab-btn {
+  padding: 6px 4px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ov-tab-btn.active {
+  background: rgba(201, 162, 92, 0.16);
+  border-color: rgba(201, 162, 92, 0.4);
+  color: #f5deb0;
+}
+
+.ov-toast {
+  margin: 6px 8px 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(52, 211, 153, 0.15);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  color: #a7f3d0;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ov-scroll-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ── Ornate PoE 2 Inventory Shell ── */
+.ov-inv-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(22, 20, 20, 0.92), rgba(10, 12, 16, 0.95));
+  border: 1px solid rgba(201, 162, 92, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 150, 0.12);
+}
+
+.ov-inv-crest {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+
+.ov-crest-wing {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201, 162, 92, 0.6), transparent);
+}
+
+.ov-crest-title {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #e5c378;
+  text-shadow: 0 1px 8px rgba(229, 195, 120, 0.35);
+}
+
+.ov-wset-toggle {
+  position: absolute;
+  right: 0;
+  display: inline-flex;
+  border: 1px solid rgba(201, 162, 92, 0.35);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.ov-wset-btn {
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 800;
+  border: none;
+  background: rgba(15, 17, 24, 0.9);
+  color: #94a3b8;
+  cursor: pointer;
+}
+.ov-wset-btn.active {
+  background: rgba(201, 162, 92, 0.32);
+  color: #fef3c7;
+}
+
+/* ── Symmetrical PoE 2 Paperdoll Grid ── */
+.ov-pd-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 0.88fr 1.16fr 0.88fr 1.05fr;
+  grid-template-rows: 94px 108px 92px;
+  grid-template-areas:
+    "w1 .      helm   amulet w2"
+    "w1 ring1  body   ring2  w2"
+    ".  gloves belt   boots  .";
+  gap: 6px;
+}
+
+.ov-area-w1     { grid-area: w1; }
+.ov-area-helm   { grid-area: helm; }
+.ov-area-amulet { grid-area: amulet; }
+.ov-area-ring1  { grid-area: ring1; }
+.ov-area-body   { grid-area: body; }
+.ov-area-ring2  { grid-area: ring2; }
+.ov-area-gloves { grid-area: gloves; }
+.ov-area-belt   { grid-area: belt; }
+.ov-area-boots  { grid-area: boots; }
+.ov-area-w2     { grid-area: w2; }
+
+.ov-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 4px;
+  min-width: 0;
+  border-radius: 9px;
+  background: rgba(10, 12, 18, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e5e7eb;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.ov-slot:hover {
+  border-color: rgba(229, 195, 120, 0.65);
+  transform: translateY(-1px);
+}
+
+.ov-slot-tall {
+  min-height: 0;
+  height: 100%;
+}
+
+.ov-band-low { border-color: rgba(248, 113, 113, 0.58); box-shadow: inset 0 0 12px rgba(248, 113, 113, 0.14); }
+.ov-band-mid { border-color: rgba(201, 162, 92, 0.52); box-shadow: inset 0 0 10px rgba(201, 162, 92, 0.1); }
+.ov-band-high { border-color: rgba(52, 211, 153, 0.56); box-shadow: inset 0 0 12px rgba(52, 211, 153, 0.12); }
+
+.ov-slot-selected {
+  outline: 2px solid #7dd3fc;
+  outline-offset: -1px;
+}
+
+.ov-slot-highlight {
+  outline: 2px solid #fbbf24;
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.45);
+}
+
+.ov-slot-name {
+  font-size: 9px;
+  font-weight: 600;
+  color: #cbd5e1;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov-slot-empty-lbl {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.ov-wset-mini {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-size: 8px;
+  font-weight: 800;
+  color: #e5c378;
+}
+
+.ov-sync-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  font-size: 7px;
+  font-weight: 800;
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: rgba(52, 211, 153, 0.28);
+  color: #6ee7b7;
+}
+
+.ov-corr-tag {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-size: 8px;
+  font-weight: 800;
+  color: #fb7185;
+}
+
+.ov-sockets {
+  display: flex;
+  gap: 3px;
+}
+
+.ov-socket-pip {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid #94a3b8;
+  background: transparent;
+}
+.ov-socket-pip.filled {
+  background: #e5c378;
+  border-color: #fde68a;
+  box-shadow: 0 0 4px rgba(229, 195, 120, 0.65);
+}
+
+.ov-score-pip {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 999px;
+}
+.ov-score-low { background: rgba(244, 63, 94, 0.22); color: #fda4af; }
+.ov-score-mid { background: rgba(201, 162, 92, 0.22); color: #fde68a; }
+.ov-score-high { background: rgba(52, 211, 153, 0.22); color: #6ee7b7; }
+
+/* ── Flask & Charm Row ── */
+.ov-fc-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.ov-fc-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(14, 17, 24, 0.88);
+  color: #cbd5e1;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ov-fc-cell.flask { border-color: rgba(248, 113, 113, 0.35); }
+.ov-fc-cell.charm { border-color: rgba(201, 162, 92, 0.3); }
+
+/* ── Currency Strip ── */
+.ov-curr-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.ov-curr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 10px;
+  color: #cbd5e1;
+}
+
+/* ── Bottom 12-Slot Loot Tray ── */
+.ov-tray-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(201, 162, 92, 0.25);
+}
+
+.ov-tray-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+.ov-tray-clear {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.ov-tray-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
+.ov-tray-cell {
+  position: relative;
+  height: 44px;
+  border-radius: 6px;
+  background: rgba(5, 7, 11, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ov-tray-cell.filled { cursor: pointer; border-color: rgba(201, 162, 92, 0.35); }
+.ov-tray-cell.selected { outline: 2px solid #fbbf24; }
+
+.ov-tray-badge {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  font-size: 8px;
+  font-weight: 800;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+.ov-tray-badge.pos { background: rgba(16, 185, 129, 0.85); color: #052e16; }
+.ov-tray-badge.neg { background: rgba(244, 63, 94, 0.85); color: #4c0519; }
+
+.ov-tray-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(201, 162, 92, 0.09);
+  border: 1px solid rgba(201, 162, 92, 0.28);
+}
+
+.ov-tray-info {
+  display: flex;
+  flex-direction: column;
+  font-size: 10px;
+}
+.ov-tray-info span { color: #94a3b8; }
+.ov-tray-btns { display: flex; gap: 4px; }
+
+/* ── Inspector / Coach / Eval Cards ── */
+.ov-inspector,
+.ov-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(15, 18, 26, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.ov-insp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ov-insp-slot {
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #e5c378;
+}
+.ov-insp-name { font-size: 13px; font-weight: 700; color: #f8fafc; }
+.ov-insp-meta { font-size: 10px; color: #94a3b8; }
+.ov-insp-hint { font-size: 11px; color: #fcd34d; margin: 0; }
+
+.ov-mod-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 11px;
+  color: #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ov-insp-actions,
+.ov-sim-row {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.ov-act-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ov-act-btn.emerald { background: rgba(52, 211, 153, 0.18); border-color: rgba(52, 211, 153, 0.42); color: #6ee7b7; }
+.ov-act-btn.gold { background: rgba(201, 162, 92, 0.2); border-color: rgba(201, 162, 92, 0.45); color: #fde68a; }
+.ov-act-btn.sky { background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.42); color: #7dd3fc; }
+.ov-act-btn.coral { background: rgba(244, 63, 94, 0.16); border-color: rgba(244, 63, 94, 0.4); color: #fda4af; }
+
+.ov-weak-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.ov-weak-lbl { font-size: 10px; color: #94a3b8; font-weight: 700; }
+.ov-weak-pill { border: none; border-radius: 999px; padding: 2px 7px; font-size: 9px; font-weight: 700; cursor: pointer; }
+
+.ov-textarea {
+  width: 100%;
+  background: rgba(6, 8, 12, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  color: #e2e8f0;
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  padding: 8px;
+  box-sizing: border-box;
+}
+
+.ov-odds-mini {
+  display: flex;
+  gap: 10px;
+  font-size: 11px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.ov-sim-box,
+.ov-step-mini {
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ov-step-mini p { margin: 0; color: #94a3b8; }
+
+.ov-slots-mini { display: flex; flex-direction: column; gap: 3px; }
+.ov-mod-row {
+  display: flex;
+  gap: 6px;
+  font-size: 10px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.ov-mod-row.st-keeper { border-left: 2px solid #34d399; }
+.ov-mod-row.st-dead { border-left: 2px solid #fb7185; }
+.ov-mod-row.st-open { border-left: 2px solid #38bdf8; color: #94a3b8; }
+
+.ov-verdict-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ov-verdict-badge { padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; }
+.ov-verdict-badge.tone-emerald { background: rgba(52, 211, 153, 0.2); color: #6ee7b7; }
+.ov-verdict-badge.tone-sky { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; }
+.ov-verdict-badge.tone-amber { background: rgba(251, 191, 36, 0.2); color: #fcd34d; }
+.ov-verdict-badge.tone-coral { background: rgba(244, 63, 94, 0.22); color: #fda4af; }
+
+.ov-eval-res {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.ov-delta-pill { font-size: 10px; font-weight: 700; color: #6ee7b7; }
+.ov-loading, .ov-empty-state { padding: 18px; text-align: center; color: #94a3b8; font-size: 12px; }
+.ov-close-inline { width: auto; padding: 5px 10px; display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; }
+
+
+/* ── Live Char vs Ref Build Isolation UI ── */
+.ov-source-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ov-source-pills {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(201, 162, 92, 0.28);
+}
+
+.ov-source-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ov-source-btn.active {
+  background: rgba(201, 162, 92, 0.24);
+  color: #fef3c7;
+}
+
+.ov-source-clear {
+  background: transparent;
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  border-radius: 999px;
+  color: #fda4af;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+
+.ov-mismatch-banner {
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgba(251, 191, 36, 0.1);
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  color: #fde68a;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.ov-ref-hint {
+  font-size: 10px;
+  color: #7dd3fc;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.09);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+}
+
+
+/* ── Overlay Guided Craft Coach UX ── */
+.ov-goal-bar {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  width: fit-content;
+}
+
+.ov-goal-pill {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.ov-goal-pill.active {
+  background: rgba(229, 181, 103, 0.24);
+  color: #fef3c7;
+}
+
+.ov-next-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(229, 181, 103, 0.07);
+  border: 1px solid rgba(229, 181, 103, 0.28);
+}
+
+.ov-next-kicker {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #e5c378;
+}
+
+.ov-next-title {
+  font-size: 13px;
+  color: #f8fafc;
+}
+
+.ov-stop-mini {
+  margin: 0;
+  font-size: 10px;
+  color: #cbd5e1;
+}
+
+.ov-tips-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ov-tip-chip {
+  font-size: 9.5px;
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.1);
+  border-radius: 6px;
+  padding: 3px 6px;
+}
+
+.ov-mod-txt { flex: 1; }
+.ov-wt-row { background: rgba(244, 63, 94, 0.14) !important; border: 1px solid rgba(244, 63, 94, 0.35); }
+.ov-mini-badge {
+  font-size: 8px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.ov-mini-badge.tone-emerald { background: rgba(52, 211, 153, 0.22); color: #6ee7b7; }
+.ov-mini-badge.tone-sky { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
+.ov-mini-badge.tone-coral { background: rgba(244, 63, 94, 0.25); color: #fda4af; }
+.ov-mini-badge.tone-open { background: rgba(255, 255, 255, 0.08); color: #bae6fd; }
+
+/* ── Shared Structural Rules for Dual Weapon Plaques & Silhouettes ── */
+.ov-slot-wrap {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+.ov-slot-wrap > .ov-slot {
+  width: 100%;
+  height: 100%;
+}
+.ov-weapon-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+.ov-weapon-col > .ov-slot {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+.ov-weapon-plaque {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin-bottom: 3px;
+}
+.ov-plaque-btn {
+  padding: 2px 0;
+  font-size: 9px;
+  font-weight: 800;
+  border: 1px solid rgba(201, 162, 92, 0.28);
+  background: rgba(15, 17, 24, 0.9);
+  color: #8b8578;
+  cursor: pointer;
+  border-radius: 3px;
+}
+.ov-plaque-btn.active {
+  background: rgba(201, 162, 92, 0.26);
+  border-color: rgba(201, 162, 92, 0.65);
+  color: #f8e5b5;
+}
+.ov-slot-silhouette {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  opacity: 0.28;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.9));
+  pointer-events: none;
+}
+.ov-slot-tall .ov-slot-silhouette {
+  width: 36px;
+  height: 44px;
+}
+.ov-slot-empty-sub {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(180, 168, 146, 0.55);
+}
+.ov-pd-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ov-bottle-glow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ov-curr-count {
+  font-weight: 800;
+  color: #f5e6be;
+}
+.ov-curr-short {
+  color: #9e9381;
+  font-size: 9px;
+}
+.ov-fc-label {
+  font-size: 8.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.ov-vaal-mini {
+  width: 12px;
+  height: 12px;
+  object-fit: contain;
+}
+.ov-corr-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  color: #ef4444;
+  font-weight: 700;
+}
+.ov-vaal-inline,
+.ov-frac-inline {
+  width: 13px;
+  height: 13px;
+  object-fit: contain;
+  vertical-align: middle;
+  margin-right: 3px;
+}
+.ov-theme-btn {
+  color: #e5c378;
+}
+
+/* ── Authentic 3-Part PoE 2 Tooltip Headers & Separators ── */
+.poe-tt-header {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-height: 44px;
+  width: 100%;
+  overflow: hidden;
+}
+.poe-tt-cap {
+  height: 44px;
+  width: auto;
+  flex-shrink: 0;
+  display: block;
+}
+.poe-tt-mid {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-repeat: repeat-x;
+  background-size: auto 44px;
+  background-position: center;
+  padding: 2px 6px;
+  text-align: center;
+}
+.poe-tt-name {
+  font-family: "Cinzel", Georgia, "Times New Roman", serif;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+}
+.poe-tt-base {
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.15;
+  opacity: 0.88;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+.poe-rar-rare .poe-tt-name,
+.poe-rar-rare .poe-tt-base { color: #ffff77; }
+.poe-rar-unique .poe-tt-name,
+.poe-rar-unique .poe-tt-base { color: #af6025; }
+.poe-rar-magic .poe-tt-name,
+.poe-rar-magic .poe-tt-base { color: #8888ff; }
+.poe-rar-normal .poe-tt-name,
+.poe-rar-normal .poe-tt-base { color: #e6dfd2; }
+
+.poe-tt-badge {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+}
+.poe-tt-sep-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 2px 0 4px;
+}
+.poe-tt-sep {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* ════════════════════════════════════════════════════════════════
+   WRAECLAST GOTHIC THEME (.ov-theme-gothic)
+   ════════════════════════════════════════════════════════════════ */
+.ov-root.ov-theme-gothic {
+  background: #07080a;
+  border: 1px solid #3c3428;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.88), inset 0 0 0 1px rgba(163, 134, 82, 0.16);
+  font-family: "Crimson Pro", Georgia, "Times New Roman", serif;
+  color: #dcd5c6;
+}
+
+.ov-theme-gothic .ov-titlebar {
+  background: linear-gradient(180deg, #171412 0%, #0d0c0c 100%);
+  border-bottom: 1px solid #342c21;
+  padding: 4px 8px;
+}
+.ov-theme-gothic .ov-brand {
+  font-family: "Cinzel", Georgia, serif;
+  color: #d4b06a;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+.ov-theme-gothic .ov-char-pill {
+  font-family: "Crimson Pro", Georgia, serif;
+  font-size: 12px;
+  color: #b8af9e;
+}
+.ov-theme-gothic .ov-win-btn {
+  border-radius: 2px;
+  background: #181614;
+  border: 1px solid #493d2b;
+  color: #cfc4b0;
+}
+.ov-theme-gothic .ov-sync-btn {
+  border-radius: 2px;
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  background: linear-gradient(180deg, #2d2418, #19140e);
+  border: 1px solid #755e38;
+  color: #e8cd91;
+}
+
+/* Sculpted Gothic Header Crest + Crimson Ruby Close Medallion */
+.ov-gothic-crest {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 50% 60%, #1c1814 0%, #07080a 78%);
+  padding: 2px 6px 0;
+  min-height: 92px;
+  user-select: none;
+  cursor: grab;
+}
+.ov-gothic-crest-img {
+  width: 100%;
+  max-width: 472px;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.92));
+  pointer-events: none;
+}
+.ov-gothic-crest-title {
+  position: absolute;
+  top: 68%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-family: "Cinzel", Georgia, "Times New Roman", serif;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #21180d;
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.55);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.ov-ruby-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.9));
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+.ov-ruby-close img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.ov-ruby-close:hover {
+  transform: scale(1.08);
+  filter: brightness(1.18) drop-shadow(0 0 8px rgba(220, 38, 38, 0.6));
+}
+.ov-ruby-x {
+  position: absolute;
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 16px;
+  font-weight: 700;
+  color: #fbead0;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  line-height: 1;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -54%);
+}
+
+/* Status Strip */
+.ov-theme-gothic .ov-status-strip {
+  background: #0c0b0b;
+  border-top: 1px solid #2b251c;
+  border-bottom: 1px solid #2b251c;
+  font-family: "Crimson Pro", Georgia, serif;
+  font-size: 12px;
+  padding: 3px 10px;
+}
+.ov-theme-gothic .ov-mode-badge {
+  border-radius: 2px;
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  background: #1f1911;
+  border: 1px solid #634f2f;
+  color: #dec084;
+}
+
+/* Carved Stone File-Folder Tabs */
+.ov-theme-gothic .ov-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  padding: 6px 8px 0;
+  background: #09090b;
+  border-bottom: 2px solid #4d3e28;
+}
+.ov-theme-gothic .ov-tab-btn {
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 7px 3px 6px;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(180deg, #1b1917 0%, #100f0e 100%);
+  border: 1px solid #2e2922;
+  border-bottom: none;
+  color: #8f8676;
+  position: relative;
+  top: 1px;
+}
+.ov-theme-gothic .ov-tab-btn:hover {
+  color: #d7ccb6;
+}
+.ov-theme-gothic .ov-tab-btn.active {
+  background: linear-gradient(180deg, #322b23 0%, #1f1b17 100%);
+  border-color: #7b633c;
+  border-bottom: 2px solid #1f1b17;
+  color: #f3dfb3;
+  box-shadow: inset 0 1px 0 rgba(255, 232, 178, 0.25);
+  top: 2px;
+}
+
+/* Ornate Fresco Paperdoll Stage + 9-Slice Bronze Frame */
+.ov-theme-gothic .ov-inv-shell {
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  gap: 6px;
+}
+.ov-theme-gothic .ov-pd-stage {
+  position: relative;
+  padding: 10px 10px 9px;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(20, 18, 16, 0.26) 0%, rgba(6, 7, 9, 0.72) 100%),
+    url("/ui-gothic/inventory_fresco_bg.png") center top / cover no-repeat;
+  border: 12px solid #181410;
+  border-image: url("/ui-gothic/frame_bronze_9slice.png") 100 / 12px stretch;
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.9), 0 10px 26px rgba(0, 0, 0, 0.75);
+}
+
+/* Sharp Recessed Equipment Wells */
+.ov-theme-gothic .ov-pd-grid {
+  grid-template-rows: 104px 112px 92px;
+  gap: 6px;
+}
+.ov-theme-gothic .ov-weapon-plaque {
+  gap: 2px;
+  margin-bottom: 2px;
+}
+.ov-theme-gothic .ov-plaque-btn {
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 9.5px;
+  border-radius: 0;
+  background: linear-gradient(180deg, #27221d, #131110);
+  border: 3px solid #2b241a;
+  border-image: url("/ui-gothic/slot_frame_iron_9slice.png") 62 / 3px stretch;
+  color: #8f8470;
+}
+.ov-theme-gothic .ov-plaque-btn.active {
+  background: linear-gradient(180deg, #4b3d27, #271f13);
+  border-image: url("/ui-gothic/slot_frame_gold_9slice.png") 62 / 3px stretch;
+  color: #f8e5b5;
+  box-shadow: inset 0 1px 0 rgba(255, 232, 180, 0.35);
+}
+
+.ov-theme-gothic .ov-slot {
+  border-radius: 0;
+  padding: 3px 2px;
+  background: radial-gradient(circle at 50% 45%, rgba(28, 25, 22, 0.72), rgba(5, 6, 8, 0.94));
+  border: 6px solid #2b241a;
+  border-image: url("/ui-gothic/slot_frame_iron_9slice.png") 68 / 6px stretch;
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(0, 0, 0, 0.9);
+}
+.ov-theme-gothic .ov-slot:hover {
+  transform: none;
+  border-image: url("/ui-gothic/slot_frame_gold_9slice.png") 68 / 6px stretch;
+  filter: drop-shadow(0 0 6px rgba(229, 195, 120, 0.4));
+}
+.ov-theme-gothic .ov-slot.ov-rar-unique {
+  background: radial-gradient(circle at 50% 45%, rgba(82, 42, 16, 0.56), rgba(8, 6, 6, 0.94));
+  border-image: url("/ui-gothic/slot_frame_unique_9slice.png") 68 / 6px stretch;
+}
+.ov-theme-gothic .ov-slot.ov-rar-rare {
+  background: radial-gradient(circle at 50% 45%, rgba(72, 62, 22, 0.42), rgba(8, 8, 7, 0.94));
+  border-image: url("/ui-gothic/slot_frame_gold_9slice.png") 68 / 6px stretch;
+}
+.ov-theme-gothic .ov-slot.ov-rar-magic {
+  background: radial-gradient(circle at 50% 45%, rgba(28, 42, 82, 0.46), rgba(6, 7, 11, 0.94));
+  border-image: url("/ui-gothic/slot_frame_iron_9slice.png") 68 / 6px stretch;
+}
+.ov-theme-gothic .ov-band-low {
+  box-shadow: inset 0 0 16px rgba(220, 38, 38, 0.34), 0 0 0 1px rgba(0, 0, 0, 0.9);
+}
+.ov-theme-gothic .ov-band-high {
+  box-shadow: inset 0 0 14px rgba(16, 185, 129, 0.24), 0 0 0 1px rgba(0, 0, 0, 0.9);
+}
+.ov-theme-gothic .ov-slot-selected {
+  outline: none;
+  border-image: url("/ui-gothic/slot_frame_gold_9slice.png") 68 / 6px stretch;
+  filter: drop-shadow(0 0 7px rgba(229, 195, 120, 0.5));
+  box-shadow: inset 0 0 16px rgba(229, 195, 120, 0.22);
+}
+.ov-theme-gothic .ov-slot-name {
+  font-family: "Crimson Pro", Georgia, serif;
+  font-size: 9.5px;
+  color: #e6dfd0;
+}
+.ov-theme-gothic .ov-score-pip {
+  position: absolute;
+  bottom: 2px;
+  right: 3px;
+  font-size: 7.5px;
+  padding: 0 4px;
+  border-radius: 2px;
+  font-family: "Cinzel", Georgia, serif;
+}
+
+/* 5 Tall Flask & Charm Recessed Wells */
+.ov-theme-gothic .ov-fc-row {
+  gap: 4px;
+  padding: 4px;
+  background: rgba(6, 6, 8, 0.78);
+  border: 6px solid #241e16;
+  border-image: url("/ui-gothic/slot_frame_iron_9slice.png") 68 / 6px stretch;
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.9);
+}
+.ov-theme-gothic .ov-fc-cell {
+  flex-direction: column;
+  height: 68px;
+  padding: 3px 2px;
+  border-radius: 0;
+  background: linear-gradient(180deg, #121010 0%, #070709 100%);
+  border: 4px solid #241e16;
+  border-image: url("/ui-gothic/slot_frame_iron_9slice.png") 64 / 4px stretch;
+  box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.92);
+  color: #bfb5a2;
+  gap: 2px;
+}
+.ov-theme-gothic .ov-fc-cell:hover,
+.ov-theme-gothic .ov-fc-cell.ov-slot-selected {
+  outline: none;
+  border-image: url("/ui-gothic/slot_frame_gold_9slice.png") 64 / 4px stretch;
+  filter: drop-shadow(0 0 5px rgba(229, 195, 120, 0.4));
+}
+.ov-flask-art {
+  height: 44px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.9));
+}
+.ov-theme-gothic .ov-fc-cell.tint-crimson {
+  background: radial-gradient(circle at 50% 60%, rgba(165, 24, 24, 0.34), rgba(8, 6, 7, 0.95));
+}
+.ov-theme-gothic .ov-fc-cell.tint-sapphire {
+  background: radial-gradient(circle at 50% 60%, rgba(28, 64, 152, 0.34), rgba(6, 7, 11, 0.95));
+}
+.ov-theme-gothic .ov-fc-cell.tint-amber {
+  background: radial-gradient(circle at 50% 55%, rgba(140, 104, 34, 0.32), rgba(8, 7, 6, 0.94));
+}
+.ov-theme-gothic .ov-fc-cell.tint-ruby {
+  background: radial-gradient(circle at 50% 55%, rgba(132, 34, 48, 0.3), rgba(8, 6, 7, 0.94));
+}
+.ov-theme-gothic .ov-fc-cell.tint-emerald {
+  background: radial-gradient(circle at 50% 55%, rgba(24, 96, 68, 0.3), rgba(6, 8, 7, 0.94));
+}
+.ov-theme-gothic .ov-bottle-glow.crimson { color: #f87171; filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.55)); }
+.ov-theme-gothic .ov-bottle-glow.sapphire { color: #60a5fa; filter: drop-shadow(0 0 6px rgba(59, 130, 246, 0.55)); }
+.ov-theme-gothic .ov-bottle-glow.amber { color: #fbbf24; filter: drop-shadow(0 0 5px rgba(245, 158, 11, 0.45)); }
+.ov-theme-gothic .ov-bottle-glow.ruby { color: #fb7185; }
+.ov-theme-gothic .ov-bottle-glow.emerald { color: #34d399; }
+
+/* Recessed Currency Counter Tiles */
+.ov-theme-gothic .ov-curr-strip {
+  justify-content: center;
+  gap: 5px;
+  padding-top: 2px;
+}
+.ov-theme-gothic .ov-curr-chip {
+  position: relative;
+  border-radius: 0;
+  background: linear-gradient(180deg, #161412, #09090b);
+  border: 4px solid #241e16;
+  border-image: url("/ui-gothic/slot_frame_iron_9slice.png") 60 / 4px stretch;
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.9);
+  padding: 2px 6px;
+  font-family: "Crimson Pro", Georgia, serif;
+  font-size: 11px;
+}
+
+/* Sharp Recessed 6x2 Bottom Inventory Bag Grid */
+.ov-theme-gothic .ov-tray-wrap {
+  background: #07080a;
+  border: 8px solid #181410;
+  border-image: url("/ui-gothic/frame_bronze_9slice.png") 96 / 8px stretch;
+  padding: 6px;
+  gap: 5px;
+}
+.ov-theme-gothic .ov-tray-head {
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: #a99b83;
+}
+.ov-theme-gothic .ov-tray-grid {
+  gap: 2px;
+  background: #171513;
+  border: 1px solid #3d3427;
+  padding: 2px;
+}
+.ov-theme-gothic .ov-tray-cell {
+  border-radius: 0;
+  height: 46px;
+  background: #050608;
+  border: 1px solid #24201b;
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.96);
+}
+.ov-theme-gothic .ov-tray-cell.filled {
+  border: 4px solid #241e16;
+  border-image: url("/ui-gothic/slot_frame_iron_9slice.png") 60 / 4px stretch;
+}
+.ov-theme-gothic .ov-tray-cell.filled.ov-rar-unique {
+  border-image: url("/ui-gothic/slot_frame_unique_9slice.png") 60 / 4px stretch;
+}
+.ov-theme-gothic .ov-tray-cell.filled.ov-rar-rare {
+  border-image: url("/ui-gothic/slot_frame_gold_9slice.png") 60 / 4px stretch;
+}
+.ov-theme-gothic .ov-tray-cell:hover {
+  border-color: #9e8149;
+}
+.ov-theme-gothic .ov-tray-cell.selected {
+  border: 4px solid #2a2114;
+  border-image: url("/ui-gothic/slot_frame_gold_9slice.png") 60 / 4px stretch;
+  filter: drop-shadow(0 0 5px rgba(229, 195, 120, 0.45));
+}
+
+/* Gothic Cards across Inspector, Craft Coach, Eval & Live tabs */
+.ov-theme-gothic .ov-inspector,
+.ov-theme-gothic .ov-card {
+  border-radius: 0;
+  background: linear-gradient(180deg, #100f10 0%, #09090c 100%);
+  border: 8px solid #181410;
+  border-image: url("/ui-gothic/slot_frame_iron_9slice.png") 68 / 8px stretch;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.8), 0 8px 22px rgba(0, 0, 0, 0.65);
+  font-family: "Crimson Pro", Georgia, serif;
+}
+.ov-theme-gothic .ov-insp-slot,
+.ov-theme-gothic .ov-next-kicker,
+.ov-theme-gothic .ov-weak-lbl {
+  font-family: "Cinzel", Georgia, serif;
+  color: #d4b06a;
+  letter-spacing: 0.08em;
+}
+.ov-theme-gothic .ov-insp-name,
+.ov-theme-gothic .ov-next-title {
+  font-family: "Cinzel", Georgia, serif;
+  color: #f3ead8;
+}
+.ov-theme-gothic .ov-mod-list {
+  font-size: 12.5px;
+  color: #8f9fe8;
+}
+.ov-theme-gothic .ov-insp-meta {
+  font-size: 11.5px;
+  color: #b8af9c;
+  text-align: center;
+}
+.ov-theme-gothic .ov-insp-hint {
+  font-size: 12px;
+  color: #dfd4bf;
+}
+.ov-theme-gothic .ov-next-box {
+  border-radius: 0;
+  background: linear-gradient(180deg, rgba(64, 49, 26, 0.34), rgba(14, 12, 11, 0.96));
+  border: 6px solid #2a2114;
+  border-image: url("/ui-gothic/slot_frame_gold_9slice.png") 68 / 6px stretch;
+}
+.ov-theme-gothic .game-icon-frame {
+  border-radius: 2px;
+  box-shadow: none;
+  border-color: rgba(158, 129, 73, 0.35);
+  background: rgba(6, 7, 10, 0.65);
+}
+.ov-theme-gothic .ov-step-mini,
+.ov-theme-gothic .ov-sim-box,
+.ov-theme-gothic .ov-eval-res,
+.ov-theme-gothic .ov-ref-hint,
+.ov-theme-gothic .ov-mismatch-banner,
+.ov-theme-gothic .ov-source-bar {
+  border-radius: 2px;
+  border-color: #493d2b;
+  background: #0e0d0e;
+}
+.ov-theme-gothic .ov-act-btn,
+.ov-theme-gothic .ov-goal-pill,
+.ov-theme-gothic .ov-source-btn,
+.ov-theme-gothic .ov-weak-pill {
+  border-radius: 2px;
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+}
+.ov-theme-gothic .ov-act-btn.gold,
+.ov-theme-gothic .ov-goal-pill.active,
+.ov-theme-gothic .ov-source-btn.active {
+  background: linear-gradient(180deg, #4b3c25, #281f12);
+  border-color: #9e7f48;
+  color: #f8e5b5;
+}
+.ov-theme-gothic .ov-textarea {
+  border-radius: 2px;
+  background: #07080a;
+  border: 1px solid #4d3f2b;
+  color: #e2dac9;
+  font-family: "Crimson Pro", Georgia, serif;
+  font-size: 12.5px;
+}
+.ov-theme-gothic .ov-coach-item-head {
+  margin-bottom: 6px;
+}
+.ov-theme-gothic .ov-mini-badge,
+.ov-theme-gothic .ov-verdict-badge,
+.ov-theme-gothic .ov-score-pill,
+.ov-theme-gothic .ov-delta-pill {
+  border-radius: 2px;
+  font-family: "Cinzel", Georgia, serif;
+}
+.ov-theme-gothic .ov-toast {
+  border-radius: 2px;
+  background: #17211a;
+  border-color: #3f6e4e;
+  color: #bbf7d0;
+}
+
+/* ── Live Character Switcher Popover & Uncertain Banner ── */
+.ov-char-anchor {
+  position: relative;
+}
+.ov-char-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid rgba(201, 162, 92, 0.25);
+  background: rgba(255, 255, 255, 0.04);
+  color: #dcd5c6;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ov-char-btn:hover {
+  border-color: rgba(229, 195, 120, 0.65);
+  background: rgba(201, 162, 92, 0.14);
+}
+.ov-char-caret {
+  font-size: 9px;
+  color: #e5c378;
+}
+.ov-char-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 256px;
+  padding: 8px;
+  border-radius: 4px;
+  background: #0d0c0e;
+  border: 1px solid #7b633c;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.92);
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: default;
+}
+.ov-char-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #d4b06a;
+  font-family: "Cinzel", Georgia, serif;
+}
+.ov-char-auto-btn {
+  padding: 2px 7px;
+  border-radius: 2px;
+  border: 1px solid #594a34;
+  background: #181614;
+  color: #c8beac;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ov-char-auto-btn.active {
+  border-color: #34d399;
+  background: rgba(52, 211, 153, 0.18);
+  color: #6ee7b7;
+}
+.ov-char-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.ov-char-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 2px;
+  border: 1px solid #2e2922;
+  background: #141213;
+  color: #e6dfd2;
+  font-size: 11px;
+  cursor: pointer;
+  text-align: left;
+}
+.ov-char-menu-item:hover {
+  border-color: #9e8149;
+}
+.ov-char-menu-item.active {
+  border-color: #e5c378;
+  background: rgba(201, 162, 92, 0.16);
+  color: #f8e5b5;
+}
+.ov-char-menu-name {
+  font-weight: 700;
+}
+.ov-char-menu-meta {
+  font-size: 10px;
+  color: #a99b83;
+}
+.ov-char-add-row {
+  display: flex;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid #2b251c;
+}
+.ov-char-add-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 2px;
+  border: 1px solid #493d2b;
+  background: #07080a;
+  color: #f1ece1;
+  font-size: 11px;
+  outline: none;
+}
+.ov-char-add-btn {
+  padding: 4px 9px;
+  border-radius: 2px;
+  border: 1px solid #8c703e;
+  background: #2b2214;
+  color: #f8e5b5;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ov-switch-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 9px;
+  background: rgba(201, 162, 92, 0.14);
+  border-bottom: 1px solid rgba(201, 162, 92, 0.38);
+  font-size: 10.5px;
+  color: #f8e5b5;
+}
+.ov-switch-pills {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.ov-switch-pill {
+  padding: 2px 7px;
+  border-radius: 2px;
+  border: 1px solid #9e7f48;
+  background: #211a10;
+  color: #f8e5b5;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}

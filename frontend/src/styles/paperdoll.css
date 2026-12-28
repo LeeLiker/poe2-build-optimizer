@@ -1,0 +1,700 @@
+/* =========================================================
+   paperdoll.css — Apple Liquid Glass Variant A
+   PaperdollView + CommandPalette
+   ========================================================= */
+
+/* ---------- Paperdoll Container ---------- */
+
+.paperdoll-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+}
+
+/* ---------- Main Gear Grid (PoE 2 inventory layout) ---------- */
+
+.paperdoll-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr 1fr;
+  grid-template-rows: auto auto auto;
+  grid-template-areas:
+    "w1 helm w2"
+    "w1 body w2"
+    "gloves belt boots";
+  gap: 7px;
+}
+
+.pd-area-w1     { grid-area: w1; }
+.pd-area-helm   { grid-area: helm; }
+.pd-area-w2     { grid-area: w2; }
+.pd-area-body   { grid-area: body; }
+.pd-area-gloves { grid-area: gloves; }
+.pd-area-belt   { grid-area: belt; }
+.pd-area-boots  { grid-area: boots; }
+
+/* ---------- Slot Tile ---------- */
+
+.paperdoll-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(22, 20, 22, 0.78), rgba(11, 13, 19, 0.88));
+  border: 1px solid rgba(201, 162, 92, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 150, 0.08);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-family: inherit;
+  min-width: 0;
+  text-align: center;
+  transition: background 0.14s, border-color 0.14s, transform 0.12s;
+  position: relative;
+  overflow: hidden;
+}
+
+.paperdoll-slot:hover {
+  background: linear-gradient(180deg, rgba(32, 28, 26, 0.86), rgba(14, 17, 25, 0.94));
+  border-color: rgba(229, 195, 120, 0.55);
+}
+
+.paperdoll-slot:active {
+  transform: scale(0.97);
+}
+
+.paperdoll-slot-tall {
+  min-height: 118px;
+}
+
+/* Rim bands — low / mid / high */
+
+.paperdoll-rim-low {
+  border-color: rgba(248, 113, 113, 0.42);
+}
+
+.paperdoll-rim-mid {
+  border-color: rgba(229, 181, 103, 0.38);
+}
+
+.paperdoll-rim-high {
+  border-color: rgba(52, 211, 153, 0.42);
+}
+
+/* Selected / active state */
+
+.paperdoll-slot-selected {
+  background: rgba(96, 165, 250, 0.15);
+  border-color: rgba(96, 165, 250, 0.65);
+}
+
+/* ---------- Slot internals ---------- */
+
+.paperdoll-slot-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.paperdoll-slot-item-name {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  line-height: 1.25;
+}
+
+.paperdoll-slot-badge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.paperdoll-badge-bis {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--accent-gold-soft, rgba(229, 181, 103, 0.18));
+  color: var(--accent-gold, #e5b567);
+}
+
+.paperdoll-badge-dead {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--accent-coral-soft, rgba(248, 113, 113, 0.16));
+  color: var(--accent-coral, #f87171);
+}
+
+.paperdoll-badge-score {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill, 999px);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+}
+
+/* ---------- Jewelry Row ---------- */
+
+.paperdoll-jewelry-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+/* ---------- Section Label ---------- */
+
+.paperdoll-section-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  padding: 4px 2px 0;
+}
+
+/* ---------- Flasks & Charms Strip ---------- */
+
+.paperdoll-flasks-charms {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.paperdoll-flasks-charms-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+
+/* ---------- FC Tile (mini tile for flasks/charms) ---------- */
+
+.paperdoll-fc-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--hairline);
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s;
+  min-width: 0;
+  text-align: center;
+}
+
+.paperdoll-fc-tile:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.paperdoll-fc-short {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-tertiary);
+  letter-spacing: 0.04em;
+}
+
+.paperdoll-fc-name {
+  font-size: 10px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* ---------- Status Dots ---------- */
+
+.paperdoll-status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.paperdoll-dot-good {
+  background: var(--accent-emerald, #34d399);
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.45);
+}
+
+.paperdoll-dot-warn {
+  background: var(--accent-gold, #e5b567);
+  box-shadow: 0 0 6px rgba(229, 181, 103, 0.40);
+}
+
+.paperdoll-dot-missing {
+  background: var(--accent-coral, #f87171);
+  box-shadow: 0 0 6px rgba(248, 113, 113, 0.40);
+}
+
+/* ---------- Jewel Sockets Row ---------- */
+
+.paperdoll-jewels-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.paperdoll-jewels-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.paperdoll-jewel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill, 999px);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--hairline);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s;
+  white-space: nowrap;
+}
+
+.paperdoll-jewel-pill:hover {
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.paperdoll-jewel-pill.paperdoll-jewel-empty {
+  background: var(--accent-coral-soft, rgba(248, 113, 113, 0.10));
+  border-color: rgba(248, 113, 113, 0.28);
+  color: var(--accent-coral, #f87171);
+}
+
+.paperdoll-jewel-pill.paperdoll-jewel-empty:hover {
+  background: rgba(248, 113, 113, 0.18);
+  border-color: rgba(248, 113, 113, 0.42);
+}
+
+.paperdoll-jewel-name {
+  font-weight: 500;
+}
+
+.paperdoll-jewel-radius {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--accent-sky-soft, rgba(96, 165, 250, 0.16));
+  color: var(--accent-sky, #60a5fa);
+}
+
+.paperdoll-jewel-dps {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--accent-emerald-soft, rgba(52, 211, 153, 0.16));
+  color: var(--accent-emerald, #34d399);
+}
+
+/* ---------- Warnings Bar ---------- */
+
+.paperdoll-warnings-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-inner, 12px);
+  background: rgba(229, 181, 103, 0.08);
+  border: 1px solid rgba(229, 181, 103, 0.22);
+  color: var(--accent-gold, #e5b567);
+  font-size: 12px;
+}
+
+.paperdoll-warnings-bar svg {
+  flex-shrink: 0;
+  color: var(--accent-gold, #e5b567);
+}
+
+.paperdoll-warning-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill, 999px);
+  background: rgba(229, 181, 103, 0.12);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+
+/* ---------- View Mode Toggle (Paperdoll | List) ---------- */
+
+.view-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-pill, 999px);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--hairline);
+  overflow: hidden;
+  padding: 2px;
+  gap: 0;
+}
+
+.view-mode-toggle button {
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 14px;
+  border-radius: var(--radius-pill, 999px);
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+  white-space: nowrap;
+}
+
+.view-mode-toggle button:hover {
+  color: var(--text-secondary);
+}
+
+.view-mode-toggle button.active {
+  background: rgba(96, 165, 250, 0.18);
+  color: var(--text-primary);
+}
+
+/* =========================================================
+   Command Palette (Ctrl+K)
+   ========================================================= */
+
+/* ---------- Overlay ---------- */
+
+.palette-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(5, 7, 12, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 14vh;
+}
+
+/* ---------- Modal ---------- */
+
+.palette-modal {
+  width: 560px;
+  max-width: calc(100vw - 32px);
+  border-radius: 22px;
+  overflow: hidden;
+  background: rgba(18, 22, 34, 0.88);
+  backdrop-filter: blur(36px) saturate(180%);
+  -webkit-backdrop-filter: blur(36px) saturate(180%);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.72), var(--glass-rim);
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+
+/* ---------- Input Row ---------- */
+
+.palette-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.palette-input-icon {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.palette-input {
+  flex: 1;
+  font-size: 15px;
+  color: var(--text-primary);
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-family: inherit;
+  caret-color: var(--accent-sky, #60a5fa);
+}
+
+.palette-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.palette-input-badge {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  opacity: 0.6;
+}
+
+/* ---------- List ---------- */
+
+.palette-list {
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.palette-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.palette-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.palette-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.10);
+  border-radius: 3px;
+}
+
+/* ---------- Group Label ---------- */
+
+.palette-group-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  padding: 6px 10px 2px;
+  user-select: none;
+}
+
+.palette-group-label svg {
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+/* ---------- Item Row ---------- */
+
+.palette-item {
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  padding: 9px 10px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  width: 100%;
+  text-align: left;
+  transition: background 0.1s;
+}
+
+.palette-item:hover,
+.palette-item.active {
+  background: rgba(96, 165, 250, 0.16);
+}
+
+.palette-item-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  color: var(--text-tertiary);
+}
+
+.palette-item-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.palette-item-meta {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill, 999px);
+  background: rgba(255, 255, 255, 0.05);
+  white-space: nowrap;
+}
+
+/* ---------- Empty State ---------- */
+
+.palette-empty {
+  padding: 24px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+
+/* ---------- Footer ---------- */
+
+.palette-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 16px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  border-top: 1px solid var(--hairline);
+  user-select: none;
+}
+
+/* ---------- Trigger Button (⌘K pill) ---------- */
+
+.palette-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill, 999px);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--hairline);
+  color: var(--text-tertiary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+  white-space: nowrap;
+}
+
+.palette-trigger-btn:hover {
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--text-secondary);
+}
+
+.palette-trigger-btn kbd {
+  display: inline-block;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-tertiary);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  line-height: 1.4;
+}
+
+/* ---------- Game Icon shared ---------- */
+
+.game-icon {
+  border-radius: 6px;
+  object-fit: cover;
+  image-rendering: -webkit-optimize-contrast;
+}
+
+.game-icon-placeholder {
+  display: inline-block;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--hairline);
+}
+
+/* ---------- Phase C: Visual Rune Sockets ---------- */
+.rune-socket-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.rune-socket-bar.compact {
+  justify-content: center;
+  gap: 3px;
+  margin-top: 3px;
+}
+
+.rune-socket-pip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  padding: 1px;
+  transition: transform 0.14s, border-color 0.14s;
+}
+
+.rune-socket-pip.filled {
+  background: rgba(229, 181, 103, 0.16);
+  border: 1px solid rgba(229, 181, 103, 0.55);
+  box-shadow: 0 0 8px rgba(229, 181, 103, 0.2);
+}
+
+.rune-socket-pip.empty {
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px dashed rgba(52, 211, 153, 0.55);
+}
+
+.rune-socket-bar.with-labels .rune-socket-pip {
+  padding: 2px 8px 2px 3px;
+  height: auto;
+  min-height: 22px;
+}
+
+.rune-socket-fallback {
+  font-size: 9px;
+  line-height: 1;
+  color: #fbbf24;
+  padding: 0 2px;
+}
+
+.rune-socket-name {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.planner-slot-rune-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(229, 181, 103, 0.1);
+  border: 1px solid rgba(229, 181, 103, 0.24);
+  font-size: 10.5px;
+  color: #fde68a;
+}

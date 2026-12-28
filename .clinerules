@@ -1,0 +1,13 @@
+# Cline Local Builder Rules (qwen4:35b-a3b) — poe2-build-optimizer
+
+You are executing a single, scoped engineering task defined in `.agent/tasks/TASK-*.md`.
+
+## Strict Rules
+1. **ZERO unnecessary exploration:** Everything you need (exact schemas, paths, signatures, examples) is already inside the task file. Do NOT browse `C:\Users\karad\Desktop\PoB2` or unrelated project directories unless the task explicitly asks you to inspect a specific file. Start writing the target file(s) immediately after reading the task file.
+2. **Stay strictly within scope:** Only create/edit files listed in the task specification.
+3. **Use the project virtualenv for verification:** Run pytest with `E:\poe2-build-optimizer\.venv\Scripts\python.exe -m pytest ...`.
+4. **Clean, typed Python 3.12:** Modular code, type hints, concise docstrings, mocked HTTP in unit tests.
+5. **Write a concise completed summary (<= 25 lines):** Save to `.agent/reports/TASK-XX-summary.md` with exact sections:
+   `## Status`, `## Files Changed`, `## Verification`, `## Summary`, `## Blockers / Follow-ups`.
+6. **Never commit or push to Git:** Stop immediately after writing the summary and calling `submit_and_exit`.
+7. **Respect the 6,000-char editor tool limit:** Keep every `editor` call's `new_text` **<= 5,500 characters** (~140 lines max). If a file fits under 5,500 chars, write it in one call. If it exceeds 5,500 chars, create the file with the first part (<= 5,000 chars) and immediately append the rest in a second small call (or write concisely). Never waste turns reading files not listed in the task.
