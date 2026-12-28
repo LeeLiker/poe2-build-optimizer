@@ -238,6 +238,8 @@ export function selectLiveCharacter(req: {
   class_name?: string;
   level?: number;
   pob_file_path?: string;
+  bind_to_character?: boolean;
+  unbind_character_pob?: boolean;
   client_txt_path?: string;
 }): Promise<LiveStatusResponse> {
   return request<LiveStatusResponse>("/api/live/select-character", {

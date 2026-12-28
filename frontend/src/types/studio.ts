@@ -593,6 +593,13 @@ export interface LiveStatusResponse {
   active_build_source: string;
   active_build_label: string;
   local_pob_builds: LocalPobBuildInfo[];
+  character_pob_linked?: boolean;
+  character_pob_path?: string;
+  character_pob_name?: string;
+  character_pob_mtime?: number;
+  character_build_revision?: string;
+  character_pob_hint?: string;
+  character_pob_map?: Record<string, string>;
   equipped_overrides: string[];
   next_passives: Array<{
     node_id: number;

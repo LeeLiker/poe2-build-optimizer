@@ -39,8 +39,16 @@ export interface TopCommandPillProps {
   onAppModeChange: (m: AppMode) => void;
   onOpenPalette?: () => void;
   liveStatus?: LiveStatusResponse | null;
-  onSelectLive?: (payload: { character_name?: string; pob_file_path?: string }) => void;
+  onSelectLive?: (payload: {
+    character_name?: string;
+    pob_file_path?: string;
+    bind_to_character?: boolean;
+    unbind_character_pob?: boolean;
+  }) => void;
   onLoadLiveBuild?: () => void;
+  autoSyncPob?: boolean;
+  onToggleAutoSyncPob?: () => void;
+  onOpenPlannerForChar?: () => void;
   recentBuilds?: RecentBuildEntry[];
   onSelectRecentBuild?: (input: string) => void;
 }
@@ -100,6 +108,9 @@ export function TopCommandPill(props: TopCommandPillProps) {
     liveStatus,
     onSelectLive,
     onLoadLiveBuild,
+    autoSyncPob = true,
+    onToggleAutoSyncPob,
+    onOpenPlannerForChar,
     recentBuilds = [],
     onSelectRecentBuild,
   } = props;
@@ -367,20 +378,87 @@ export function TopCommandPill(props: TopCommandPillProps) {
                     </div>
                   </div>
                 )}
+                {liveStatus.character_name && liveStatus.character_name !== "Unknown" && (
+                  <div className="live-popover-section">
+                    <div className="live-popover-header">
+                      <span className="live-section-label">PoB2 Tree Sync ({liveStatus.character_name})</span>
+                      {onToggleAutoSyncPob && (
+                        <button
+                          type="button"
+                          className={`live-choice-pill${autoSyncPob ? " active" : ""}`}
+                          onClick={onToggleAutoSyncPob}
+                          title="Automatically reload passive tree when PoB2 saves or character changes"
+                        >
+                          Auto: {autoSyncPob ? "ON" : "OFF"}
+                        </button>
+                      )}
+                    </div>
+                    {liveStatus.character_pob_linked ? (
+                      <div className="live-pill-row" style={{ alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                        <span style={{ fontSize: 11, color: "#7ee787" }}>
+                          ✓ {liveStatus.character_pob_name}.xml (Ctrl+S auto-reload)
+                        </span>
+                        <button
+                          type="button"
+                          className="live-choice-pill"
+                          onClick={() =>
+                            onSelectLive?.({
+                              character_name: liveStatus.character_name,
+                              unbind_character_pob: true,
+                            })
+                          }
+                          title="Unlink this PoB2 XML file from active character"
+                        >
+                          Unlink
+                        </button>
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                        <span style={{ fontSize: 11, color: "rgba(255,255,255,0.68)", lineHeight: 1.35 }}>
+                          {liveStatus.character_pob_hint ||
+                            `Save ${liveStatus.character_name}.xml in PoB2 or link an existing file below.`}
+                        </span>
+                        {onOpenPlannerForChar && (
+                          <button
+                            type="button"
+                            className="live-choice-pill"
+                            onClick={() => {
+                              setLiveOpen(false);
+                              onOpenPlannerForChar();
+                            }}
+                          >
+                            Plan in Skill Planner
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
                 {liveStatus.local_pob_builds.length > 0 && (
                   <div className="live-popover-section">
-                    <span className="live-section-label">Local PoB2 Builds</span>
+                    <span className="live-section-label">
+                      Local PoB2 Builds (click to link to {liveStatus.character_name || "character"})
+                    </span>
                     <div className="live-pill-row">
-                      {liveStatus.local_pob_builds.slice(0, 4).map((b) => (
-                        <button
-                          key={b.path}
-                          type="button"
-                          className={`live-choice-pill${liveStatus.active_build_label === b.name ? " active" : ""}`}
-                          onClick={() => onSelectLive?.({ pob_file_path: b.path })}
-                        >
-                          {b.name}
-                        </button>
-                      ))}
+                      {liveStatus.local_pob_builds.slice(0, 6).map((b) => {
+                        const isLinked = liveStatus.character_pob_path === b.path;
+                        return (
+                          <button
+                            key={b.path}
+                            type="button"
+                            className={`live-choice-pill${isLinked || liveStatus.active_build_label === b.name ? " active" : ""}`}
+                            onClick={() =>
+                              onSelectLive?.({
+                                pob_file_path: b.path,
+                                bind_to_character: true,
+                              })
+                            }
+                            title={`Link ${b.name}.xml to ${liveStatus.character_name || "active character"}`}
+                          >
+                            {isLinked ? "★ " : ""}{b.name}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}

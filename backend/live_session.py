@@ -138,14 +138,17 @@ def discover_steam_client_txt() -> Path | None:
     return None
 
 
-def discover_local_pob_builds() -> list[dict[str, Any]]:
+def discover_local_pob_builds(extra_dirs: list[Path] | None = None) -> list[dict[str, Any]]:
     """Find saved PoB2 XML builds in standard Windows Documents & Desktop folders."""
-    user_prof = Path(os.environ.get("USERPROFILE", r"C:\Users\karad"))
-    dirs = [
-        user_prof / "Documents" / "Path of Building (PoE2)" / "Builds",
-        user_prof / "OneDrive" / "Documents" / "Path of Building (PoE2)" / "Builds",
-        user_prof / "Desktop" / "PoB2" / "Builds",
-    ]
+    if extra_dirs is not None:
+        dirs = [Path(d) for d in extra_dirs]
+    else:
+        user_prof = Path(os.environ.get("USERPROFILE", r"C:\Users\karad"))
+        dirs = [
+            user_prof / "Documents" / "Path of Building (PoE2)" / "Builds",
+            user_prof / "OneDrive" / "Documents" / "Path of Building (PoE2)" / "Builds",
+            user_prof / "Desktop" / "PoB2" / "Builds",
+        ]
     found: list[dict[str, Any]] = []
     seen_paths: set[str] = set()
     for d in dirs:
@@ -618,8 +621,17 @@ def _compute_next_passives(
 class LiveSessionManager:
     """Thread-safe persistent manager for Steam Client.txt + active build/plan sync."""
 
-    def __init__(self, session_path: str | Path = DEFAULT_SESSION_PATH) -> None:
+    def __init__(
+        self,
+        session_path: str | Path = DEFAULT_SESSION_PATH,
+        pob_builds_dirs: list[Path] | None = None,
+        config_ini_path: Path | None = None,
+    ) -> None:
         self.session_path = Path(session_path)
+        self._pob_builds_dirs: list[Path] | None = (
+            [Path(d) for d in pob_builds_dirs] if pob_builds_dirs is not None else None
+        )
+        self._config_ini_path: Path | None = Path(config_ini_path) if config_ini_path is not None else None
         self._client_txt_path: Path | None = None
         self._file_offset: int = 0
         self._file_size: int = 0
@@ -627,6 +639,8 @@ class LiveSessionManager:
         self._pinned_character: str = ""
         self._pinned_at_ts: float = 0.0
         self._known_characters: dict[str, dict[str, Any]] = {}
+        self._character_pob_map: dict[str, str] = {}
+        self._last_synced_char: str = ""
         self._active_build_source: str = ""
         self._active_build_label: str = ""
         self._active_build_input: str = ""
@@ -662,6 +676,13 @@ class LiveSessionManager:
             if isinstance(kc, dict)
             else {}
         )
+        cpm = data.get("character_pob_map")
+        self._character_pob_map = (
+            {str(k).strip().lower(): str(v).strip() for k, v in cpm.items() if k and v}
+            if isinstance(cpm, dict)
+            else {}
+        )
+        self._last_synced_char = str(data.get("last_synced_char") or "")
         self._active_build_source = str(data.get("active_build_source") or "")
         self._active_build_label = str(data.get("active_build_label") or "")
         self._active_build_input = str(data.get("active_build_input") or "")
@@ -689,6 +710,8 @@ class LiveSessionManager:
                 "pinned_character": self._pinned_character,
                 "pinned_at_ts": self._pinned_at_ts,
                 "known_characters": self._known_characters,
+                "character_pob_map": self._character_pob_map,
+                "last_synced_char": self._last_synced_char,
                 "active_build_source": self._active_build_source,
                 "active_build_label": self._active_build_label,
                 "active_build_input": self._active_build_input,
@@ -708,7 +731,7 @@ class LiveSessionManager:
         names = {k.lower() for k in self._known_characters.keys() if k}
         if self._pinned_character:
             names.add(self._pinned_character.lower())
-        for ch in discover_config_characters():
+        for ch in discover_config_characters(self._config_ini_path):
             nm = str(ch.get("name") or "").strip().lower()
             if nm:
                 names.add(nm)
@@ -794,7 +817,7 @@ class LiveSessionManager:
 
     def _merged_characters(self, ls: dict[str, Any]) -> dict[str, dict[str, Any]]:
         party = {str(x).lower() for x in (ls.get("party_members") or [])}
-        cfg = discover_config_characters()
+        cfg = discover_config_characters(self._config_ini_path)
         confirmed = {str(x.get("name") or "").lower() for x in cfg} | {
             k.lower() for k in self._known_characters.keys()
         }
@@ -885,7 +908,7 @@ class LiveSessionManager:
         candidate = Path(self._manual_pob_path) if self._manual_pob_path else None
         if candidate is None or not candidate.is_file():
             if not self._active_build_source:
-                locals_list = discover_local_pob_builds()
+                locals_list = discover_local_pob_builds(self._pob_builds_dirs)
                 if locals_list:
                     candidate = Path(locals_list[0]["path"])
         if candidate is None or not candidate.is_file():
@@ -923,6 +946,114 @@ class LiveSessionManager:
         )
         return {"name": p.stem, "path": str(p), "bytes": len(xml)}
 
+    def _match_pob_for_character(
+        self,
+        character_name: str,
+        local_builds: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        clean = (character_name or "").strip()
+        if not clean or clean.lower() == "unknown":
+            return None
+        ckey = clean.lower()
+
+        # Priority 1: explicit per-character binding
+        bound_path = self._character_pob_map.get(ckey)
+        if bound_path:
+            bp = Path(bound_path)
+            if bp.is_file():
+                try:
+                    mtime = bp.stat().st_mtime
+                except OSError:
+                    mtime = 0.0
+                return {"name": bp.stem, "path": str(bp), "mtime": mtime}
+
+        # Priority 2: exact stem match (e.g. kyhia.xml)
+        for b in local_builds:
+            if str(b.get("name") or "").strip().lower() == ckey:
+                return b
+
+        # Priority 3: token prefix match (e.g. kyhia_lv22.xml, kyhia - act2.xml)
+        pat = re.compile(rf"^{re.escape(ckey)}(?:[\s_\-\.]+|$)", re.I)
+        for b in local_builds:
+            if pat.match(str(b.get("name") or "").strip()):
+                return b
+
+        return None
+
+    def bind_character_pob(self, character_name: str, pob_file_path: str) -> dict[str, Any]:
+        clean = (character_name or "").strip()
+        if not clean or clean.lower() == "unknown":
+            raise ValueError("Cannot bind a PoB2 file without a valid character name.")
+        p = Path(pob_file_path)
+        if not p.is_file():
+            raise FileNotFoundError(f"PoB2 build file not found: {pob_file_path}")
+        self._character_pob_map[clean.lower()] = str(p)
+        self._last_synced_char = clean
+        res = self.load_local_pob_file(str(p))
+        self._save_persisted()
+        return {"character": clean, **res}
+
+    def unbind_character_pob(self, character_name: str) -> bool:
+        clean = (character_name or "").strip().lower()
+        if clean in self._character_pob_map:
+            del self._character_pob_map[clean]
+            if self._last_synced_char.lower() == clean:
+                self._last_synced_char = ""
+            self._save_persisted()
+            return True
+        return False
+
+    def _sync_character_pob_build(
+        self,
+        active_name: str,
+        local_builds: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        matched = self._match_pob_for_character(active_name, local_builds)
+        if matched is not None:
+            mpath = str(matched["path"])
+            mname = str(matched["name"])
+            mtime = float(matched.get("mtime") or 0.0)
+            if (
+                mpath != self._manual_pob_path
+                or mtime > self._pob_file_mtime + 1e-6
+                or not self._active_build_xml
+                or self._last_synced_char.lower() != active_name.lower()
+            ):
+                try:
+                    xml = Path(mpath).read_text(encoding="utf-8", errors="ignore")
+                    if "<PathOfBuilding" in xml:
+                        self._manual_pob_path = mpath
+                        self._pob_file_mtime = mtime
+                        self._active_build_source = "pob_file"
+                        self._active_build_label = mname
+                        self._active_build_input = mpath
+                        self._active_build_xml = xml
+                        self._last_synced_char = active_name
+                        self._save_persisted()
+                except OSError:
+                    pass
+            return {
+                "character_pob_linked": True,
+                "character_pob_path": mpath,
+                "character_pob_name": mname,
+                "character_pob_mtime": mtime,
+                "character_build_revision": f"{active_name.lower()}|{mpath}|{int(mtime * 1000)}",
+                "character_pob_hint": f"Auto-synced with {mname}.xml (updates automatically on PoB2 Ctrl+S).",
+            }
+        return {
+            "character_pob_linked": False,
+            "character_pob_path": "",
+            "character_pob_name": "",
+            "character_pob_mtime": 0.0,
+            "character_build_revision": "",
+            "character_pob_hint": (
+                f"No PoB2 build linked for {active_name} — save {active_name}.xml in PoB2 "
+                f"(Documents\\Path of Building (PoE2)\\Builds) or link a file below."
+                if active_name and active_name != "Unknown"
+                else ""
+            ),
+        }
+
     def get_active_build_input(self) -> str | None:
         """Return best available active build XML/code/URL without manual pasting."""
         self._maybe_reload_pob_file()
@@ -930,7 +1061,7 @@ class LiveSessionManager:
             return self._active_build_xml
         if self._active_build_input:
             return self._active_build_input
-        locals_list = discover_local_pob_builds()
+        locals_list = discover_local_pob_builds(self._pob_builds_dirs)
         if locals_list:
             try:
                 self.load_local_pob_file(locals_list[0]["path"])
@@ -1092,7 +1223,8 @@ class LiveSessionManager:
         zone_elapsed = max(0.0, time.time() - zone_entered_ts) if (zone_entered_ts > 0 and ls.get("game_running")) else 0.0
 
         next_passives, upcoming_trial = _compute_next_passives(self._active_plan_summary, char_level)
-        local_builds = discover_local_pob_builds()
+        local_builds = discover_local_pob_builds(self._pob_builds_dirs)
+        sync_info = self._sync_character_pob_build(active_name, local_builds)
 
         # Sort characters by level desc, then recency
         char_list = sorted(
@@ -1132,6 +1264,8 @@ class LiveSessionManager:
             "active_build_source": build_source,
             "active_build_label": build_label,
             "local_pob_builds": local_builds,
+            "character_pob_map": dict(self._character_pob_map),
+            **sync_info,
             "equipped_overrides": list(self._equipped_overrides.keys()),
             "next_passives": next_passives,
             "upcoming_trial": upcoming_trial,

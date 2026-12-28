@@ -110,6 +110,10 @@ export default function App() {
   const [liveStatus, setLiveStatus] = useState<LiveStatusResponse | null>(null);
   const [studioSubTabReq, setStudioSubTabReq] = useState<"rates" | "crafts" | "coach" | "market" | "atlas" | null>(null);
   const [coachItemTextReq, setCoachItemTextReq] = useState<string | null>(null);
+  const [autoSyncPob, setAutoSyncPob] = useState<boolean>(() =>
+    loadString(STORAGE_KEYS.autoSyncPob, "1") !== "0"
+  );
+  const lastAutoRevRef = useRef<string>("");
 
   // ── Derived ──────────────────────────────────────────────────────────
   const maxBudgetDiv = useMemo(() => {
@@ -140,16 +144,37 @@ export default function App() {
   }, []);
 
   const handleSelectLive = useCallback(
-    async (payload: { character_name?: string; pob_file_path?: string }) => {
+    async (payload: {
+      character_name?: string;
+      pob_file_path?: string;
+      bind_to_character?: boolean;
+      unbind_character_pob?: boolean;
+    }) => {
       try {
         const updated = await selectLiveCharacter(payload);
         setLiveStatus(updated);
+        if (payload.pob_file_path && updated.character_pob_linked && updated.character_pob_path) {
+          lastAutoRevRef.current = updated.character_build_revision || "";
+          const liveBuild = await fetchActiveLiveBuild(updated.character_pob_path);
+          if (liveBuild.available && liveBuild.build_input) {
+            await runAnalysis(liveBuild.build_input);
+          }
+        }
       } catch {
         // Best-effort live switcher
       }
     },
-    []
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [maxBudgetDiv, mode]
   );
+
+  const handleToggleAutoSyncPob = useCallback(() => {
+    setAutoSyncPob((prev) => {
+      const next = !prev;
+      saveString(STORAGE_KEYS.autoSyncPob, next ? "1" : "0");
+      return next;
+    });
+  }, []);
 
   // ── Optimize mode handlers ───────────────────────────────────────────
   const runAnalysis = useCallback(
@@ -226,6 +251,28 @@ export default function App() {
     },
     [runAnalysis]
   );
+
+  // Auto-load & auto-reload passive tree when linked PoB2 XML changes or character switches
+  useEffect(() => {
+    if (!autoSyncPob) return;
+    if (!liveStatus?.character_pob_linked || !liveStatus.character_pob_path) return;
+    const rev = liveStatus.character_build_revision || "";
+    if (!rev || rev === lastAutoRevRef.current) return;
+    lastAutoRevRef.current = rev;
+    fetchActiveLiveBuild(liveStatus.character_pob_path)
+      .then((liveBuild) => {
+        if (liveBuild.available && liveBuild.build_input) {
+          void runAnalysis(liveBuild.build_input);
+        }
+      })
+      .catch(() => {});
+  }, [
+    autoSyncPob,
+    liveStatus?.character_pob_linked,
+    liveStatus?.character_pob_path,
+    liveStatus?.character_build_revision,
+    runAnalysis,
+  ]);
 
   const handleSyncEconomy = async () => {
     setSyncing(true);
@@ -732,6 +779,9 @@ export default function App() {
         liveStatus={liveStatus}
         onSelectLive={handleSelectLive}
         onLoadLiveBuild={() => void handleLoadLiveBuild()}
+        autoSyncPob={autoSyncPob}
+        onToggleAutoSyncPob={handleToggleAutoSyncPob}
+        onOpenPlannerForChar={() => setAppMode("planner")}
         recentBuilds={recentBuilds}
         onSelectRecentBuild={handleSelectRecentBuild}
       />

@@ -122,6 +122,8 @@ class LiveSelectRequest(BaseModel):
     class_name: str | None = None
     level: int | None = None
     pob_file_path: str | None = None
+    bind_to_character: bool = False
+    unbind_character_pob: bool = False
     client_txt_path: str | None = None
 
 
@@ -544,6 +546,11 @@ def create_app(
             "source": ls.get("active_build_source") or ("local_pob" if build_input else "none"),
             "build_input": build_input or "",
             "local_builds": ls.get("local_pob_builds") or [],
+            "character_pob_linked": bool(ls.get("character_pob_linked")),
+            "character_pob_path": str(ls.get("character_pob_path") or ""),
+            "character_pob_name": str(ls.get("character_pob_name") or ""),
+            "character_build_revision": str(ls.get("character_build_revision") or ""),
+            "character_pob_hint": str(ls.get("character_pob_hint") or ""),
         }
 
     @app.post("/api/live/select-character")
@@ -556,11 +563,26 @@ def create_app(
                 class_name=req.class_name or "",
                 level=int(req.level or 0),
             )
+        if req.unbind_character_pob:
+            cur_status = state.live_session.get_status()
+            target_char = (req.character_name or cur_status.get("character_name") or "").strip()
+            if target_char and target_char != "Unknown":
+                state.live_session.unbind_character_pob(target_char)
         if req.pob_file_path:
             try:
-                state.live_session.load_local_pob_file(req.pob_file_path)
+                if req.bind_to_character:
+                    cur_status = state.live_session.get_status()
+                    target_char = (req.character_name or cur_status.get("character_name") or "").strip()
+                    if target_char and target_char != "Unknown":
+                        state.live_session.bind_character_pob(target_char, req.pob_file_path)
+                    else:
+                        state.live_session.load_local_pob_file(req.pob_file_path)
+                else:
+                    state.live_session.load_local_pob_file(req.pob_file_path)
             except FileNotFoundError as exc:
                 raise HTTPException(status_code=404, detail=str(exc)) from exc
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
         return state.live_session.get_status()
 
     @app.post("/api/session/active")

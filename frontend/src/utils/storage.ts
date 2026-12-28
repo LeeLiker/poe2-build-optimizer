@@ -3,6 +3,7 @@ export const STORAGE_KEYS = {
   recentBuilds: "poe2_recent_builds",
   craftGoal: "poe2_craft_goal",
   pinnedMaterials: "poe2_pinned_materials",
+  autoSyncPob: "poe2_auto_sync_pob",
 } as const;
 
 export interface RecentBuildEntry {
