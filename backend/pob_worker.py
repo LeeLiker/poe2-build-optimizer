@@ -660,6 +660,53 @@ function _poe2_opt_eval(reqJson)
         return dkjson.encode({ ok = false, error = "GetMiscCalculator failed: " .. tostring(calcFunc) })
     end
 
+    -- Auto-select the damaging statSet for multi-statSet skills (e.g. Rolling Slam, Tempest Bell)
+    if dpsOf(baseOut) == 0 then
+        local sg = build.skillsTab and build.skillsTab.socketGroupList and build.skillsTab.socketGroupList[build.mainSocketGroup or 1]
+        local ds = sg and sg.displaySkillList and sg.displaySkillList[sg.mainActiveSkill or 1]
+        local ae = ds and ds.activeEffect
+        local ge = ae and ae.grantedEffect
+        local gem = ae and ae.srcInstance
+        if ge and gem and ge.statSets and #ge.statSets > 1 and (not gem.statSet or not gem.statSet[ge.id]) then
+            local bestIdx = nil
+            local bestDps = 0
+            for idx = 2, #ge.statSets do
+                gem.statSet = gem.statSet or {}
+                gem.statSetCalcs = gem.statSetCalcs or {}
+                gem.statSet[ge.id] = idx
+                gem.statSetCalcs[ge.id] = idx
+                pcall(function()
+                    build.skillsTab:ProcessSocketGroup(sg)
+                    build.buildFlag = true
+                    runCallback("OnFrame")
+                end)
+                local ok2, _, o2 = pcall(function()
+                    return build.calcsTab:GetMiscCalculator()
+                end)
+                if ok2 and o2 and dpsOf(o2) > bestDps then
+                    bestDps = dpsOf(o2)
+                    bestIdx = idx
+                end
+            end
+            local chosen = bestIdx or 1
+            gem.statSet = gem.statSet or {}
+            gem.statSetCalcs = gem.statSetCalcs or {}
+            gem.statSet[ge.id] = chosen
+            gem.statSetCalcs[ge.id] = chosen
+            pcall(function()
+                build.skillsTab:ProcessSocketGroup(sg)
+                build.buildFlag = true
+                runCallback("OnFrame")
+            end)
+            okCalc, calcFunc, baseOut = pcall(function()
+                return build.calcsTab:GetMiscCalculator()
+            end)
+            if not okCalc or not calcFunc or not baseOut then
+                return dkjson.encode({ ok = false, error = "GetMiscCalculator failed after statSet probe: " .. tostring(calcFunc) })
+            end
+        end
+    end
+
     if req.cmd == "gear_audit" then
         return handleGearAudit(req, build, calcFunc, baseOut, t0)
     elseif req.cmd == "eval_items" then

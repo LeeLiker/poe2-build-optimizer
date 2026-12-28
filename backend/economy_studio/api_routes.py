@@ -381,8 +381,10 @@ def register_studio_routes(app: FastAPI, state: Any) -> None:
             cls_l = str(ls.get("class_name") or "").lower()
             if any(k in cls_l for k in ("sorceress", "witch", "monk", "invoker", "stormweaver")):
                 prio.extend(["energy shield", "spell", "cast speed", "mana"])
-            elif any(k in cls_l for k in ("ranger", "deadeye", "mercenary")):
+            elif any(k in cls_l for k in ("ranger", "deadeye", "mercenary", "shadow", "assassin", "infiltrator")):
                 prio.extend(["movement speed", "attack speed", "projectile", "evasion"])
+            elif any(k in cls_l for k in ("duelist", "master at arms", "knight")):
+                prio.extend(["maximum life", "attack speed", "physical", "armour"])
             else:
                 prio.extend(["maximum life", "resistance", "armour", "physical"])
             build_personalization = {

@@ -110,7 +110,7 @@ def test_planner_playstyle_and_trade_filters(client):
     assert res_kit.status_code == 200
     data_kit = res_kit.json()
     assert data_kit["dna"]["playstyle"] == "mana_stack"
-    assert len(data_kit["all_classes"]) == 8
+    assert len(data_kit["all_classes"]) == 10
 
     res_plan = client.post(
         "/api/planner/plan",

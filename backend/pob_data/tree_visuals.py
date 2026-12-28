@@ -8,7 +8,12 @@ import os
 from pathlib import Path
 from typing import Any
 
-from backend.pob_data.compiler import DEFAULT_POB_DIR, _as_list, _at
+from backend.pob_data.compiler import (
+    DEFAULT_POB_DIR,
+    _as_list,
+    _at,
+    detect_webp_tree_assets_dir,
+)
 from backend.pob_data.lua_parser import parse_lua_table
 
 DEFAULT_TREE_VISUALS_PATH = "data/compiled/tree_visuals_1_0.json"
@@ -62,6 +67,45 @@ def compile_tree_visuals(
         raise FileNotFoundError(f"PoB2 tree.lua not found at {tree_lua_path}")
 
     raw_tree = parse_lua_table(tree_lua_path.read_text(encoding="utf-8", errors="replace"))
+    raw_sprites = raw_tree.get("spriteCoords") if isinstance(raw_tree.get("spriteCoords"), dict) else {}
+    class_bg_fallback: dict[str, str] = {}
+    asc_bg_fallback: dict[str, str] = {}
+    if not raw_sprites:
+        webp_dir = detect_webp_tree_assets_dir(pob_path)
+        fallback_lua = (webp_dir / "tree.lua") if webp_dir is not None else None
+        if fallback_lua is not None and fallback_lua.is_file():
+            fb_tree = parse_lua_table(fallback_lua.read_text(encoding="utf-8", errors="replace"))
+            fb_sprites = fb_tree.get("spriteCoords")
+            if isinstance(fb_sprites, dict):
+                raw_sprites = fb_sprites
+            for fb_cls in _as_list(fb_tree.get("classes") or []):
+                if not isinstance(fb_cls, dict):
+                    continue
+                fb_cname = str(fb_cls.get("name") or "").strip().lower()
+                fb_cbg = fb_cls.get("background")
+                if fb_cname and isinstance(fb_cbg, dict) and fb_cbg.get("image"):
+                    class_bg_fallback[fb_cname] = str(fb_cbg["image"])
+                for fb_asc in _as_list(fb_cls.get("ascendancies") or []):
+                    if not isinstance(fb_asc, dict):
+                        continue
+                    fb_aname = str(fb_asc.get("name") or "").strip().lower()
+                    fb_abg = fb_asc.get("background")
+                    if fb_aname and isinstance(fb_abg, dict) and fb_abg.get("image"):
+                        asc_bg_fallback[fb_aname] = str(fb_abg["image"])
+
+    # Build sprite lookup helpers for normalizing .dds -> .png node icon paths
+    skills_sheet = raw_sprites.get("skills.webp") if isinstance(raw_sprites.get("skills.webp"), dict) else {}
+    skills_keys_exact = set(str(k) for k in skills_sheet.keys())
+    skills_keys_lower = {str(k).lower(): str(k) for k in skills_sheet.keys()}
+
+    def _normalize_icon_path(icon: str) -> str:
+        if not icon or icon in skills_keys_exact:
+            return icon
+        cand = (icon[:-4] + ".png") if icon.lower().endswith(".dds") else icon
+        if cand in skills_keys_exact:
+            return cand
+        return skills_keys_lower.get(cand.lower(), icon)
+
     constants = raw_tree.get("constants") if isinstance(raw_tree.get("constants"), dict) else {}
     raw_orbit_radii = _as_list(constants.get("orbitRadii") or [])
     orbit_radii = [round(float(r or 0.0), 2) for r in raw_orbit_radii]
@@ -123,7 +167,7 @@ def compile_tree_visuals(
             "g": str(gid) if gid is not None else "",
             "o": orbit,
             "kind": _node_kind(nd),
-            "icon": str(nd.get("icon") or ""),
+            "icon": _normalize_icon_path(str(nd.get("icon") or "")),
             "overlay": overlay_dict,
             "asc": asc_str,
             "stats": stats,
@@ -180,25 +224,37 @@ def compile_tree_visuals(
         if not isinstance(cls, dict) or not cls.get("name"):
             continue
         cls_name = str(cls["name"])
+        sheet_coords = raw_sprites.get(f"background-{cls_name.lower()}.webp")
+        sheet_keys = set(sheet_coords.keys()) if isinstance(sheet_coords, dict) else set()
+        cls_bg = _clean_bg(cls.get("background"))
+        if cls_bg and cls_bg.get("image") not in sheet_keys:
+            fb_img = class_bg_fallback.get(cls_name.lower())
+            if fb_img:
+                cls_bg["image"] = fb_img
         asc_list: list[dict[str, Any]] = []
         for asc in _as_list(cls.get("ascendancies") or []):
             if not isinstance(asc, dict) or not asc.get("name"):
                 continue
+            asc_name = str(asc["name"])
+            asc_bg = _clean_bg(asc.get("background"))
+            if asc_bg and asc_bg.get("image") not in sheet_keys:
+                fb_img = asc_bg_fallback.get(asc_name.lower())
+                if fb_img:
+                    asc_bg["image"] = fb_img
             asc_list.append({
-                "name": str(asc["name"]),
-                "id": str(asc.get("id") or asc["name"]),
-                "background": _clean_bg(asc.get("background")),
+                "name": asc_name,
+                "id": str(asc.get("id") or asc_name),
+                "background": asc_bg,
             })
         classes_out.append({
             "name": cls_name,
             "integer_id": int(cls.get("integerId", 0) or 0),
             "start_node_id": class_starts.get(cls_name),
-            "background": _clean_bg(cls.get("background")),
+            "background": cls_bg,
             "ascendancies": asc_list,
         })
 
     # Compact spriteCoords (only sheets needed for rendering to keep JSON snappy).
-    raw_sprites = raw_tree.get("spriteCoords") if isinstance(raw_tree.get("spriteCoords"), dict) else {}
     sprite_coords: dict[str, dict[str, dict[str, int]]] = {}
     for fn, table in raw_sprites.items():
         if not isinstance(table, dict):

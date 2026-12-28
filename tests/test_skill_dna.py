@@ -224,11 +224,13 @@ def test_playstyle_shifts_stat_weights(real_data):
 
 
 def test_all_classes_roster(real_data):
-    """The all_classes roster should contain 8 classes with expected ascendancies."""
+    """The all_classes roster should contain 10 classes with expected ascendancies."""
     catalog, tree = real_data
     res = analyze_skill_kit("Flameblast", ["Archmage"], catalog, tree)
 
-    assert len(res["all_classes"]) == 8
+    assert len(res["all_classes"]) == 10
+    cls_names = {c["class_name"] for c in res["all_classes"]}
+    assert "Duelist" in cls_names and "Shadow" in cls_names
 
     sorceress_entry = next(
         (c for c in res["all_classes"] if c["class_name"] == "Sorceress"), None

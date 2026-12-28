@@ -1599,9 +1599,9 @@ def compute_atlas_profit(
         deaths_n = int((live_status or {}).get("deaths") or 0)
         if strategy_id in ("trial_of_chaos", "trial_of_sekhemas", "citadel_boss_rush") and deaths_n >= 2:
             build_fit, build_fit_reason = "High Death Risk", f"{deaths_n} recent death(s) — one death forfeits full Trial rewards."
-        elif strategy_id in ("breach_juicing", "delirium_emotions") and any(k in cls_l for k in ("sorceress", "ranger", "deadeye", "invoker", "monk", "stormweaver")):
+        elif strategy_id in ("breach_juicing", "delirium_emotions") and any(k in cls_l for k in ("sorceress", "ranger", "deadeye", "invoker", "monk", "stormweaver", "shadow", "assassin", "infiltrator")):
             build_fit, build_fit_reason = "Best Match", "Fast AoE clear archetype excels in high-density Breach/Delirium maps."
-        elif strategy_id in ("trial_of_chaos", "citadel_boss_rush") and any(k in cls_l for k in ("warrior", "titan", "mercenary", "witch", "lich")):
+        elif strategy_id in ("trial_of_chaos", "citadel_boss_rush") and any(k in cls_l for k in ("warrior", "titan", "mercenary", "witch", "lich", "duelist", "master at arms", "knight")):
             build_fit, build_fit_reason = "Best Match", "Strong single-target & tankiness suits boss/trial runs."
         elif strategy_id == "expedition_essence" and var_low == "low":
             build_fit, build_fit_reason = "Good Fit", "Safe low-investment starter strategy for any build."

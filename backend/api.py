@@ -28,6 +28,8 @@ from backend.optimizer.gear_optimizer import (
 )
 from backend.optimizer.recommender import recommend_upgrades
 from backend.pob_data.affix_compiler import (
+    compile_item_affixes,
+    compile_trade_stats,
     list_bases_for_slot,
     load_item_affixes,
     load_trade_stats,
@@ -36,8 +38,10 @@ from backend.pob_data.compiler import (
     DEFAULT_COMPILED_DIR,
     DEFAULT_POB_DIR,
     compile_pob2_data,
+    detect_webp_tree_assets_dir,
     load_compiled_data,
 )
+from backend.pob_data.skill_catalog import compile_skill_catalog
 from backend.pob_data.skill_icons import compile_skill_icons, load_skill_icons
 from backend.pob_data.tree_visuals import compile_tree_visuals, load_tree_visuals
 from backend.pob_engine import PoB2Engine, enrich_with_pob_deltas
@@ -251,7 +255,7 @@ def create_app(
     )
     app.state.optimizer_state = state
 
-    tree_assets_dir = Path(pob_dir) / "TreeData" / "1_0"
+    tree_assets_dir = detect_webp_tree_assets_dir(Path(pob_dir)) or (Path(pob_dir) / "TreeData" / "1_0")
     if tree_assets_dir.is_dir():
         app.mount("/api/tree-assets", StaticFiles(directory=str(tree_assets_dir)), name="tree_assets")
 
@@ -313,6 +317,18 @@ def create_app(
             state.skill_icons = compile_skill_icons(
                 pob_dir=pob_dir,
                 out_path=state.compiled_dir / "skill_icons.json",
+            )
+            state.item_affixes = compile_item_affixes(
+                pob_dir=pob_dir,
+                out_path=state.compiled_dir / "item_affixes.json",
+            )
+            state.trade_stats = compile_trade_stats(
+                pob_dir=pob_dir,
+                out_path=state.compiled_dir / "trade_stats.json",
+            )
+            state.skill_catalog = compile_skill_catalog(
+                pob_dir=pob_dir,
+                out_path=state.compiled_dir / "skill_catalog.json",
             )
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

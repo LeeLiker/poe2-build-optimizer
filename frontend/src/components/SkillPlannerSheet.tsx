@@ -71,6 +71,8 @@ const META_PRESETS: Array<{ skill: string; className: string; ascendancy: string
   { skill: "Flameblast", className: "Sorceress", ascendancy: "Chronomancer", source: "poe.ninja" },
   { skill: "Gas Arrow", className: "Ranger", ascendancy: "Pathfinder", source: "Mobalytics" },
   { skill: "Bonestorm", className: "Witch", ascendancy: "Blood Mage", source: "poe.ninja" },
+  { skill: "Cyclone", className: "Duelist", ascendancy: "Master at Arms", source: "Mobalytics" },
+  { skill: "Gas Arrow", className: "Shadow", ascendancy: "Assassin", source: "Mobalytics" },
 ];
 
 const DEFENSE_OPTIONS: { value: DefensePref; label: string }[] = [

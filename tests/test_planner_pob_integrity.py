@@ -74,9 +74,24 @@ def test_planner_real_pob_6link_gear_secondary_and_optimizer_integrity(
     assert float(base["ehp"]) >= 4000.0, f"{skill_name}/{asc_name} ehp={base['ehp']}"
     assert float(base["dps"]) > 3000.0, f"{skill_name}/{asc_name} dps={base['dps']}"
 
-    # 2. Verify <Spec classInternalId> is numeric (PoB2 standard)
+    # 2. Verify <Spec classInternalId> is numeric and matches PoB2's true integerId
+    expected_internal_ids = {
+        "Witch": "1",
+        "Ranger": "2",
+        "Duelist": "3",
+        "Shadow": "4",
+        "Warrior": "6",
+        "Sorceress": "7",
+        "Huntress": "8",
+        "Mercenary": "9",
+        "Monk": "10",
+        "Druid": "11",
+    }
     m_spec = re.search(r'classId="(\d+)"\s+classInternalId="([^"]+)"', xml)
-    assert m_spec and m_spec.group(1) == m_spec.group(2), f"Bad classInternalId in {skill_name}/{asc_name}"
+    assert m_spec and m_spec.group(2).isdigit(), f"Bad classInternalId in {skill_name}/{asc_name}: {m_spec}"
+    assert m_spec.group(2) == expected_internal_ids[cls_name], (
+        f"Expected classInternalId={expected_internal_ids[cls_name]} for {cls_name}, got {m_spec.group(2)}"
+    )
 
     # 3. Verify 6-link supports: NO Uhtred's Exodus, NO Lineage, NO Extraction on ES casters,
     #    and EVERY support strictly contributes > 0.5% DPS when present inside the REAL 6-link!
@@ -120,8 +135,14 @@ def test_planner_real_pob_6link_gear_secondary_and_optimizer_integrity(
         f"Attributes starved for {skill_name}/{asc_name}: str={base['str']}, dex={base['dex']}, int={base['int']}"
     )
     if skill_name == "Ice Nova" and asc_name == "Chronomancer":
-        ms_names = {str(m.get("name") or "") for m in (plan["route"].get("milestones") or [])}
-        assert "Spiral into Depression" not in ms_names, "Armour notable Spiral into Depression leaked into ES Chronomancer!"
+        milestones = plan["route"].get("milestones") or []
+        ms_names = {str(m.get("name") or "") for m in milestones}
+        for m in milestones:
+            if not m.get("is_notable"):
+                continue
+            stats_l = " ".join(str(s).lower() for s in (m.get("stats") or []))
+            if "armour" in stats_l and "energy shield" not in stats_l and "movement speed" not in stats_l:
+                raise AssertionError(f"Armour-only notable {m.get('name')!r} leaked into ES Chronomancer: {stats_l}")
         assert "Affliction Enforcer" not in ms_names, "Fire/Flammability notable Affliction Enforcer leaked into Cold Ice Nova!"
 
     # 6. Verify Optimizer (/api/analyze) round-trip

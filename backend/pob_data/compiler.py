@@ -4,13 +4,89 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 from pathlib import Path
 from typing import Any
 
 from backend.pob_data.lua_parser import parse_item_bases_lua, parse_lua_table
 
-DEFAULT_POB_DIR = r"C:\Users\karad\Desktop\PoB2"
+_VERSION_RE = re.compile(r'<Version[^>]*\bnumber="([0-9]+(?:\.[0-9]+)*)"')
+
+
+def _pob_candidate_dirs() -> list[Path]:
+    """Return candidate local PoB2 installation directories in preference order."""
+    cands: list[Path] = []
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        cands.append(Path(appdata) / "Path of Building Community (PoE2)")
+    cands.append(Path(r"C:\Users\karad\Desktop\PoB2"))
+    return cands
+
+
+def _parse_pob_manifest_version(pob_dir: Path) -> tuple[int, ...]:
+    """Parse semver tuple from PoB2 manifest.xml, returning () when unavailable."""
+    manifest = pob_dir / "manifest.xml"
+    if not manifest.is_file():
+        return ()
+    try:
+        head = manifest.read_text(encoding="utf-8", errors="ignore")[:1024]
+    except OSError:
+        return ()
+    m = _VERSION_RE.search(head)
+    if not m:
+        return ()
+    try:
+        return tuple(int(part) for part in m.group(1).split("."))
+    except ValueError:
+        return ()
+
+
+def detect_default_pob_dir() -> str:
+    """Auto-detect the newest valid local PoB2 installation directory."""
+    env_dir = (os.environ.get("POB2_DIR") or "").strip()
+    if env_dir:
+        ep = Path(env_dir)
+        if (ep / "TreeData" / "1_0" / "tree.lua").is_file() or (ep / "Launch.lua").is_file():
+            return str(ep)
+
+    valid: list[Path] = [
+        p for p in _pob_candidate_dirs()
+        if (p / "TreeData" / "1_0" / "tree.lua").is_file()
+    ]
+    if not valid:
+        return r"C:\Users\karad\Desktop\PoB2"
+
+    def _sort_key(p: Path) -> tuple[tuple[int, ...], float]:
+        ver = _parse_pob_manifest_version(p)
+        try:
+            mtime = (p / "TreeData" / "1_0" / "tree.lua").stat().st_mtime
+        except OSError:
+            mtime = 0.0
+        return (ver, mtime)
+
+    return str(max(valid, key=_sort_key))
+
+
+def detect_webp_tree_assets_dir(pob_dir: str | Path | None = None) -> Path | None:
+    """Find a TreeData/1_0 directory containing browser-ready .webp sprite sheets."""
+    search_roots: list[Path] = []
+    if pob_dir is not None:
+        search_roots.append(Path(pob_dir))
+    search_roots.extend(_pob_candidate_dirs())
+    seen: set[str] = set()
+    for root in search_roots:
+        tree_dir = root / "TreeData" / "1_0"
+        key = str(tree_dir).lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        if (tree_dir / "skills.webp").is_file() and (tree_dir / "frame.webp").is_file():
+            return tree_dir
+    return None
+
+
+DEFAULT_POB_DIR = detect_default_pob_dir()
 DEFAULT_COMPILED_DIR = "data/compiled"
 
 _BRACED_TAG_RE = re.compile(r"\{(?:variant|tags|range|enchant|rune|desecrated|crafted|fractured|scourge):?[^}]*\}")
@@ -178,6 +254,7 @@ def _compile_tree(pob_path: Path) -> dict[str, Any]:
             "is_keystone": is_keystone,
             "is_jewel_socket": is_jewel_socket,
             "is_attribute": is_attribute,
+            "is_ascendancy_start": bool(nd.get("isAscendancyStart")),
             "ascendancy": asc_str,
             "classes_start": starts,
             "recipe": recipe_list,
@@ -193,9 +270,18 @@ def _compile_tree(pob_path: Path) -> dict[str, Any]:
     for k, neighbors in adj.items():
         nodes_out[k]["connections"] = sorted(neighbors)
 
-    classes = raw_05.get("classes") if raw_05.get("classes") else _as_list(raw_tree.get("classes"))
-    if not isinstance(classes, list):
-        classes = []
+    raw_classes = _as_list(raw_tree.get("classes"))
+    if not raw_classes and raw_05.get("classes"):
+        raw_classes = _as_list(raw_05.get("classes"))
+    classes: list[dict[str, Any]] = []
+    for cls in raw_classes:
+        if not isinstance(cls, dict):
+            continue
+        cls_copy = dict(cls)
+        cls_copy["ascendancies"] = [
+            dict(a) for a in _as_list(cls.get("ascendancies")) if isinstance(a, dict)
+        ]
+        classes.append(cls_copy)
 
     return {
         "version": version,

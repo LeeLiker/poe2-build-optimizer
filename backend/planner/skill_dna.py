@@ -13,9 +13,9 @@ INTERESTING_TAGS = {
 }
 DEFENSE_PREFS = ("es_ci", "life_evasion", "life_armour", "hybrid")
 CLASS_ATTR_BONUS = {
-    "int": {"Sorceress", "Witch", "Druid", "Monk"},
-    "dex": {"Ranger", "Huntress", "Monk", "Mercenary"},
-    "str": {"Warrior", "Mercenary", "Druid"},
+    "int": {"Sorceress", "Witch", "Druid", "Monk", "Shadow"},
+    "dex": {"Ranger", "Huntress", "Monk", "Mercenary", "Duelist", "Shadow"},
+    "str": {"Warrior", "Mercenary", "Druid", "Duelist"},
 }
 KEYWORD_BONUS = {
     "archmage": 25, "mana": 10, "energy shield": 25, "ignite": 20,
@@ -26,6 +26,7 @@ KEYWORD_BONUS = {
 _ATTACK_ONLY_ASCENDANCIES = {
     "smith of kitava", "titan", "warbringer", "amazon", "deadeye",
     "tactician", "witchhunter", "martial artist", "spirit walker",
+    "master at arms", "knight",
 }
 _CASTER_ONLY_ASCENDANCIES = {
     "stormweaver", "chronomancer", "infernalist", "lich", "blood mage",
@@ -440,6 +441,11 @@ def _recommend_ascendancies(
     is_crossbow = any("crossbow" in w for w in weapon_reqs) or "grenade" in mech_set
     is_qstaff = any("quarterstaff" in w for w in weapon_reqs)
     is_melee_slam = any(k in w for w in weapon_reqs for k in ("mace", "axe", "sword", "flail")) or "slam" in mech_set
+    is_sword = any("sword" in w for w in weapon_reqs)
+    is_dagger_claw = any(k in w for w in weapon_reqs for k in ("dagger", "claw"))
+    is_trap_hazard = any(k in mech_set for k in ("trap", "mine", "hazard", "duration")) or "detonat" in str(dna.get("raw_mechanics_text") or "").lower()
+    is_poison = "poison" in mech_set or "poison" in dt_set or "chaos" in dt_set
+    is_shield_block = any(k in weapon_reqs for k in ("shield", "one hand sword", "one hand mace", "axe", "flail")) or "block" in mech_set or "guard" in mech_set
 
     results: list[dict[str, Any]] = []
     for cls in tree_data.get("classes") or []:
@@ -510,6 +516,36 @@ def _recommend_ascendancies(
                         score += 65
                     elif asc_name_l == "smith of kitava":
                         score += 48
+                    elif asc_name_l == "master at arms":
+                        score += 78 if is_sword else 52
+                    elif asc_name_l == "knight":
+                        score += 58 if is_shield_block else 36
+
+            if is_sword and delivery == "attack":
+                if asc_name_l == "master at arms":
+                    score += 35
+                elif asc_name_l == "knight":
+                    score += 22
+
+            if is_dagger_claw:
+                if asc_name_l == "assassin":
+                    score += 85
+                elif asc_name_l == "infiltrator":
+                    score += 65
+
+            if is_poison and asc_name_l == "assassin":
+                score += 45 if delivery == "attack" else 28
+
+            if is_trap_hazard and asc_name_l == "infiltrator":
+                score += 40
+
+            if "chaos" in dt_set and asc_name_l == "assassin":
+                score += 20
+
+            if playstyle == "hit_crit" and asc_name_l == "assassin":
+                score += 28
+            if playstyle == "dot_ailment" and is_poison and asc_name_l == "assassin":
+                score += 32
 
             if delivery == "minion":
                 if asc_name_l == "infernalist":

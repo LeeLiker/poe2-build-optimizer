@@ -197,10 +197,11 @@ def _resolve_class_ids(
     class_name: str,
     ascendancy: str,
     tree_data: dict[str, Any],
-) -> tuple[int, int, str]:
-    """Look up 1-based classId and ascendClassId from tree_data."""
+) -> tuple[int, str, int, str]:
+    """Look up 1-based classId, PoB2 integerId, ascendClassId, and ascendancy internalId."""
     classes: list[dict[str, Any]] = tree_data.get("classes") or []
     class_id = 0
+    class_internal_id = ""
     ascend_id = 0
     asc_internal_id = ""
 
@@ -208,18 +209,22 @@ def _resolve_class_ids(
         cls_name = (cls.get("name") or "").strip()
         if cls_name.lower() == class_name.strip().lower():
             class_id = idx
+            class_internal_id = str(cls.get("integerId") or class_id)
             ascendancies: list[dict[str, Any]] = cls.get("ascendancies") or []
             for a_idx, asc in enumerate(ascendancies, start=1):
                 asc_name = (asc.get("name") or "").strip()
                 if asc_name.lower() == ascendancy.strip().lower():
                     ascend_id = a_idx
+                    asc_internal_id = str(asc.get("internalId") or f"{cls_name}{ascend_id}")
                     break
             break
 
-    if ascend_id:
+    if ascend_id and not asc_internal_id:
         asc_internal_id = f"{class_name}{ascend_id}"
+    if not class_internal_id and class_id:
+        class_internal_id = str(class_id)
 
-    return (class_id, ascend_id, asc_internal_id)
+    return (class_id, class_internal_id, ascend_id, asc_internal_id)
 
 
 # ---------------------------------------------------------------------------
@@ -457,6 +462,7 @@ def _build_starter_gear_xml(
             "+45 to maximum Energy Shield" if is_es else "+70 to maximum Life",
             "+30% to Cold Resistance",
             "+28% to Lightning Resistance",
+            "+24% to Fire Resistance",
             "+25 to Strength",
         ],
         implicits=["+25 to Strength"],
@@ -479,7 +485,9 @@ def build_pob2_xml(
     secondary_support_map: dict[str, list[dict[str, Any]]] | None = None,
 ) -> str:
     """Produce a valid PoB2 XML string compatible with pob_parser and headless PoB2."""
-    class_id, ascend_id, asc_internal_id = _resolve_class_ids(class_name, ascendancy, tree_data)
+    class_id, class_internal_id, ascend_id, asc_internal_id = _resolve_class_ids(
+        class_name, ascendancy, tree_data
+    )
 
     # --- Build element ---
     build_attrs = _build_attrs([
@@ -672,7 +680,7 @@ def build_pob2_xml(
         ("ascendClassId", str(ascend_id)),
         ("ascendancyInternalId", asc_internal_id),
         ("classId", str(class_id)),
-        ("classInternalId", str(class_id) if class_id else (class_name or "")),
+        ("classInternalId", class_internal_id or (class_name or "")),
         ("masteryEffects", ""),
         ("nodes", nodes_str),
         ("treeVersion", tree_version),

@@ -257,30 +257,33 @@ class TestResolveClassIds:
     def test_found(self):
         tree_data = {
             "classes": [
-                {"name": "Warrior", "ascendancies": [{"name": "Berserker"}, {"name": "Chieftain"}]},
-                {"name": "Ranger", "ascendancies": [{"name": "Deceiver"}]},
+                {"name": "Warrior", "integerId": 6, "ascendancies": [{"name": "Berserker", "internalId": "Warrior1"}, {"name": "Chieftain", "internalId": "Warrior2"}]},
+                {"name": "Ranger", "integerId": 2, "ascendancies": [{"name": "Deceiver", "internalId": "Ranger1"}]},
             ]
         }
-        class_id, ascend_id, asc_internal = _resolve_class_ids("Warrior", "Berserker", tree_data)
+        class_id, class_internal, ascend_id, asc_internal = _resolve_class_ids("Warrior", "Berserker", tree_data)
         assert class_id == 1
+        assert class_internal == "6"
         assert ascend_id == 1
         assert asc_internal == "Warrior1"
 
     def test_not_found(self):
         tree_data = {"classes": []}
-        class_id, ascend_id, asc_internal = _resolve_class_ids("Unknown", "None", tree_data)
+        class_id, class_internal, ascend_id, asc_internal = _resolve_class_ids("Unknown", "None", tree_data)
         assert class_id == 0
+        assert class_internal == ""
         assert ascend_id == 0
         assert asc_internal == ""
 
     def test_case_insensitive(self):
         tree_data = {
             "classes": [
-                {"name": "Warrior", "ascendancies": [{"name": "Berserker"}]},
+                {"name": "Warrior", "integerId": 6, "ascendancies": [{"name": "Berserker"}]},
             ]
         }
-        class_id, ascend_id, asc_internal = _resolve_class_ids("warrior", "berserker", tree_data)
+        class_id, class_internal, ascend_id, asc_internal = _resolve_class_ids("warrior", "berserker", tree_data)
         assert class_id == 1
+        assert class_internal == "6"
         assert ascend_id == 1
 
 
