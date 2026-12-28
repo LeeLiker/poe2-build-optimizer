@@ -101,8 +101,24 @@ def _score_node_breakdown(
     if jewel_bonus > 0:
         utility += jewel_bonus
 
-    # Notable bonus strictly proportional when node actually contributes stats
-    notable_bonus = 10.0 if (node.get("is_notable") and base_score > 0) else 0.0
+    # Notable bonus: keep full +10 for real combat/defense notables, scale down only weak/off-archetype ones
+    notable_bonus = (10.0 if base_score >= 6.0 else min(10.0, base_score * 0.5)) if (node.get("is_notable") and base_score > 0) else 0.0
+
+    # Discount unfulfilled situational / off-archetype notable stats
+    stats_low = " ".join(str(s) for s in stats).lower()
+    if stats_low:
+        if "infusion" in stats_low and "infusion" not in stat_weights:
+            offense *= 0.15
+            base_score *= 0.15
+            notable_bonus *= 0.15
+        if "flammability" in stats_low and float(stat_weights.get("fire", 0.0) or 0.0) <= 0.0:
+            offense *= 0.25
+            base_score *= 0.25
+            notable_bonus *= 0.25
+        if defense_archetype == "es_ci" and "armour" in stats_low and "energy shield" not in stats_low:
+            defense *= 0.20
+            base_score *= 0.20
+            notable_bonus *= 0.20
 
     # Keystone handling (guarded keystones are already excluded unless compatible/pinned)
     keystone_bonus = 0.0
@@ -820,16 +836,26 @@ def build_passive_route(
         dex_req = attribute_reqs.get("dex", 0)
         int_req = attribute_reqs.get("int", 0)
 
-        # Default to dominant attribute if all 0
+        # Default to dominant attribute with balanced secondary floor when >= 12 travel nodes exist
+        n_attr = len(attr_nodes)
         if str_req == 0 and dex_req == 0 and int_req == 0:
             if dominant_attribute == "str":
-                str_req = 1
+                str_req, dex_req, int_req = 100, 14, 14
             elif dominant_attribute == "dex":
-                dex_req = 1
+                str_req, dex_req, int_req = 14, 100, 14
             elif dominant_attribute == "int":
-                int_req = 1
+                str_req, dex_req, int_req = 14, 14, 100
             else:
-                str_req = 1  # fallback
+                str_req, dex_req, int_req = 100, 14, 14
+        elif n_attr >= 12:
+            # Ensure non-dominant attributes still get a small playable floor for gear/gem reqs
+            floor_w = 12
+            if str_req == 0:
+                str_req = floor_w
+            if dex_req == 0:
+                dex_req = floor_w
+            if int_req == 0:
+                int_req = floor_w
 
         total_req = str_req + dex_req + int_req
         if total_req > 0:

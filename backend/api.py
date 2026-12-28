@@ -350,6 +350,26 @@ def create_app(
                     mode=req.mode,
                     engine=state.pob_engine,
                 )
+                # Reconcile heuristic resistance gap warnings against real PoB2-verified resistances
+                if isinstance(pob_baseline, dict) and isinstance(result.get("profile"), dict):
+                    gaps = result["profile"].get("gaps") or []
+                    res_map = {
+                        "uncapped_fire_res": ("Fire", float(pob_baseline.get("fire_res") or 0.0)),
+                        "uncapped_cold_res": ("Cold", float(pob_baseline.get("cold_res") or 0.0)),
+                        "uncapped_lightning_res": ("Lightning", float(pob_baseline.get("lightning_res") or 0.0)),
+                        "uncapped_chaos_res": ("Chaos", float(pob_baseline.get("chaos_res") or 0.0)),
+                    }
+                    new_gaps = []
+                    for g in gaps:
+                        gid = str(g.get("id") or "")
+                        if gid in res_map:
+                            lbl, rval = res_map[gid]
+                            target_cap = 0.0 if gid == "uncapped_chaos_res" else 75.0
+                            if rval >= target_cap:
+                                continue
+                            g = {**g, "title": f"{lbl} Resistance Uncapped ({rval:.0f}% / {target_cap:.0f}%)"}
+                        new_gaps.append(g)
+                    result["profile"]["gaps"] = new_gaps
         def _resolve_gem(gem_name: str) -> dict[str, Any]:
             meta = state.skill_icons.get((gem_name or "").strip().lower()) or {}
             icon = meta.get("icon") or state.economy_index.get_icon(gem_name)

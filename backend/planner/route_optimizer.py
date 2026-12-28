@@ -218,8 +218,6 @@ def refine_route_with_pob2(
         name_lower = str(nd.get("name", "")).lower()
         if name_lower == "chaos inoculation":
             return def_arch == "es_ci"
-        if name_lower == "chaos inoculation":
-            return False  # Only allow CI when explicitly pinned by the user
         if name_lower == "mind over matter":
             return playstyle == "mana_stack"
         if name_lower == "avatar of fire":
@@ -409,16 +407,12 @@ def refine_route_with_pob2(
                 cand_xml = xml_builder(cand_route)
 
                 try:
-                    cand_baseline = engine.evaluate(cand_xml, {})
-                    cand_dps = float((cand_baseline or {}).get("dps") or 0.0)
+                    cand_eval = engine.evaluate(cand_xml, {})
+                    cand_base = (cand_eval or {}).get("baseline") if isinstance(cand_eval, dict) else {}
+                    cand_dps = float((cand_base or {}).get("dps") or 0.0)
 
                     # Check improvement
                     current_dps = float((final_baseline or {}).get("dps") or 0.0)
-                    if initial_dps > 0:
-                        current_gain_pct = (cand_dps - initial_dps) / initial_dps * 100.0
-                    else:
-                        current_gain_pct = 0.0
-
                     if cand_dps > current_dps:
                         current_main = cand_main
                         swaps_applied += 1

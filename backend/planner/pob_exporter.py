@@ -221,6 +221,229 @@ def _resolve_class_ids(
 # build_pob2_xml
 # ---------------------------------------------------------------------------
 
+def _build_starter_gear_xml(
+    class_name: str,
+    main_skill_entry: dict[str, Any],
+    dna: dict[str, Any] | None = None,
+    anoint_name: str | None = None,
+) -> tuple[list[str], list[str]]:
+    """Build realistic DNA-tailored Lv 78-80 rare starter items across all 9-10 slots."""
+    dna_d = dna if isinstance(dna, dict) else {}
+    weapon_reqs = main_skill_entry.get("weapon_requirements") or []
+    tags_l = {str(t).lower() for t in (main_skill_entry.get("tags") or [])}
+    skill_types_l = {str(t).lower() for t in (main_skill_entry.get("skill_types") or [])}
+    delivery = str(dna_d.get("delivery") or "").lower()
+    if not delivery:
+        if "minion" in tags_l:
+            delivery = "minion"
+        elif ("spell" in tags_l) or ("spell" in skill_types_l) or (str(main_skill_entry.get("gem_type") or "").lower() == "spell"):
+            delivery = "spell"
+        else:
+            delivery = "attack"
+    is_spell = delivery == "spell"
+    is_minion = delivery == "minion"
+
+    damage_types = [str(d).lower() for d in (dna_d.get("damage_types") or [])]
+    primary_ele = next((d for d in damage_types if d in ("fire", "cold", "lightning", "chaos")), "")
+    def_arch = str(dna_d.get("defense_archetype") or "").lower()
+    cls_l = (class_name or "").lower()
+    if not def_arch:
+        if cls_l in ("sorceress", "witch"):
+            def_arch = "es_ci"
+        elif cls_l in ("ranger", "monk", "huntress", "shadow"):
+            def_arch = "life_evasion"
+        else:
+            def_arch = "life_armour"
+    is_es = "es" in def_arch
+    is_ev = "evasion" in def_arch and not is_es
+
+    reqs_low = " ".join(str(r) for r in weapon_reqs).lower()
+    is_bow = "bow" in reqs_low and "crossbow" not in reqs_low
+    is_two_handed = any(k in reqs_low for k in ("two hand", "quarterstaff", "crossbow", "staff", "greatclub"))
+
+    items_parts: list[str] = []
+    item_set_slots: list[str] = []
+    item_id = 1
+
+    def _add_slot(slot_name: str, raw_item: str) -> None:
+        nonlocal item_id
+        items_parts.append(f'<Item id="{item_id}">{saxutils.escape(raw_item)}</Item>')
+        item_set_slots.append(f'<Slot itemId="{item_id}" name="{saxutils.escape(slot_name)}"/>')
+        item_id += 1
+
+    def _rare(name: str, base: str, lines: list[str], sockets: str = "", implicits: list[str] | None = None) -> str:
+        imps = implicits or []
+        parts = [f"Rarity: RARE", name, base, "Item Level: 78", "Quality: 20"]
+        if sockets:
+            parts.append(f"Sockets: {sockets}")
+        parts.append(f"Implicits: {len(imps)}")
+        parts.extend(imps)
+        parts.extend(lines)
+        return "\n".join(parts) + "\n"
+
+    # Weapon 1
+    if is_spell:
+        lvl_line = (
+            f"+3 to Level of all {primary_ele.title()} Spell Skills"
+            if primary_ele in ("fire", "cold", "lightning", "chaos")
+            else "+3 to Level of all Spell Skills"
+        )
+        _add_slot("Weapon 1", _rare(
+            "Starter Spellwand",
+            "Dueling Wand",
+            [lvl_line, "75% increased Spell Damage", "18% increased Cast Speed", "+24 to Intelligence"],
+            sockets="S",
+        ))
+    elif is_minion:
+        _add_slot("Weapon 1", _rare(
+            "Starter Minion Sceptre",
+            "Rattling Sceptre",
+            ["+3 to Level of all Minion Skills", "55% increased Spirit", "Allies in your Presence deal 45% increased Damage"],
+            sockets="S",
+        ))
+    else:
+        first_req = str(weapon_reqs[0]) if weapon_reqs else "bow"
+        base_name = _STARTER_RARE_WEAPON_MAP.get(first_req.lower(), "Gemini Bow" if is_bow else "Massive Greathammer")
+        if base_name == "Warbow":
+            base_name = "Gemini Bow"
+        _add_slot("Weapon 1", _rare(
+            "Starter Blueprint",
+            base_name,
+            ["135% increased Physical Damage", "Adds 42 to 78 Physical Damage", "18% increased Attack Speed", "+2.5% to Critical Hit Chance"],
+            sockets="S S",
+        ))
+
+    # Weapon 2
+    if is_spell:
+        _add_slot("Weapon 2", _rare(
+            "Starter Focus",
+            "Tasalian Focus",
+            ["+2 to Level of all Spell Skills", "55% increased Spell Damage", "14% increased Cast Speed", "+75 to maximum Energy Shield", "65% increased Energy Shield", "+24% to Fire Resistance"],
+            sockets="S",
+        ))
+    elif is_minion:
+        _add_slot("Weapon 2", _rare(
+            "Starter Focus",
+            "Antler Focus",
+            ["+75 to maximum Energy Shield", "65% increased Energy Shield", "+30 to Spirit", "+24% to Fire Resistance", "+24% to Cold Resistance"],
+            sockets="S",
+        ))
+    elif is_bow:
+        _add_slot("Weapon 2", _rare(
+            "Starter Quiver",
+            "Visceral Quiver",
+            ["Adds 18 to 34 Physical Damage to Attacks", "14% increased Attack Speed", "+2 to Level of all Projectile Skills", "+25 to Dexterity", "+28% to Cold Resistance"],
+        ))
+    elif not is_two_handed:
+        _add_slot("Weapon 2", _rare(
+            "Starter Shield",
+            "Tawhoan Tower Shield",
+            ["+75 to maximum Life", "65% increased Armour", "+22% to all Elemental Resistances", "+25 to Strength"],
+            sockets="S",
+        ))
+    else:
+        item_set_slots.append('<Slot itemId="0" name="Weapon 2"/>')
+
+    # Armour pieces tailored to defense archetype
+    def _def_lines() -> list[str]:
+        if is_es:
+            return ["+65 to maximum Energy Shield", "75% increased Energy Shield"]
+        if is_ev:
+            return ["+75 to maximum Life", "75% increased Evasion Rating"]
+        return ["+80 to maximum Life", "75% increased Armour"]
+
+    helm_base = "Ancestral Tiara" if is_es else ("Hunter Hood" if is_ev else "Elite Greathelm")
+    body_base = "Vile Robe" if is_es else ("Sleek Jacket" if is_ev else "Soldier Cuirass")
+    glove_base = "Opulent Gloves" if is_es else ("Sirenscale Gloves" if is_ev else "Moulded Mitts")
+    boot_base = "Sekhema Sandals" if is_es else ("Lizardscale Boots" if is_ev else "Tasalian Greaves")
+
+    _add_slot("Helmet", _rare(
+        "Starter Crown",
+        helm_base,
+        _def_lines() + ["+34% to Cold Resistance", "+24 to Intelligence" if is_spell else "+24 to Strength"],
+        sockets="S",
+    ))
+    body_def = (
+        ["+95 to maximum Energy Shield", "85% increased Energy Shield"]
+        if is_es
+        else (["+95 to maximum Life", "85% increased Evasion Rating"] if is_ev else ["+105 to maximum Life", "85% increased Armour"])
+    )
+    _add_slot("Body Armour", _rare(
+        "Starter Vestment",
+        body_base,
+        body_def + ["+36% to Fire Resistance", "+34% to Cold Resistance"],
+        sockets="S S",
+    ))
+    _add_slot("Gloves", _rare(
+        "Starter Grips",
+        glove_base,
+        _def_lines() + [
+            "14% increased Cast Speed" if is_spell else "14% increased Attack Speed",
+            "+34% to Lightning Resistance",
+            "+20 to Dexterity",
+        ],
+        sockets="S",
+    ))
+    _add_slot("Boots", _rare(
+        "Starter Stride",
+        boot_base,
+        ["25% increased Movement Speed"] + _def_lines() + ["+32% to Fire Resistance", "+30% to Lightning Resistance"],
+        sockets="S",
+    ))
+
+    # Jewelry (caps elemental resistances ~75% and provides attributes/spirit)
+    amulet_implicits = [f"{{enchant}}Allocates {anoint_name}"] if anoint_name else []
+    amulet_lvl = "+2 to Level of all Spell Skills" if is_spell else ("+2 to Level of all Minion Skills" if is_minion else "+2 to Level of all Attack Skills")
+    _add_slot("Amulet", _rare(
+        "Starter Talisman",
+        "Stellar Amulet",
+        [
+            amulet_lvl,
+            "+45 to maximum Energy Shield" if is_es else "+65 to maximum Life",
+            "+16% to all Elemental Resistances",
+            "+30 to Spirit",
+            "+20 to all Attributes",
+        ],
+        implicits=amulet_implicits,
+    ))
+    _add_slot("Ring 1", _rare(
+        "Starter Band",
+        "Prismatic Ring",
+        [
+            "28% increased Spell Damage" if is_spell else "24% increased Elemental Damage with Attacks",
+            "12% increased Cast Speed" if is_spell else "10% increased Attack Speed",
+            "+35 to maximum Energy Shield" if is_es else "+55 to maximum Life",
+            "+30% to Fire Resistance",
+            "+22 to Strength",
+        ],
+        implicits=["+8% to all Elemental Resistances"],
+    ))
+    _add_slot("Ring 2", _rare(
+        "Starter Loop",
+        "Sapphire Ring",
+        [
+            "26% increased Spell Damage" if is_spell else "24% increased Elemental Damage with Attacks",
+            "+35 to maximum Energy Shield" if is_es else "+55 to maximum Life",
+            "+30% to Lightning Resistance",
+            "+24% to Chaos Resistance",
+            "+22 to Dexterity",
+        ],
+        implicits=["+24% to Cold Resistance"],
+    ))
+    _add_slot("Belt", _rare(
+        "Starter Sash",
+        "Heavy Belt",
+        [
+            "+45 to maximum Energy Shield" if is_es else "+70 to maximum Life",
+            "+30% to Cold Resistance",
+            "+28% to Lightning Resistance",
+            "+25 to Strength",
+        ],
+        implicits=["+25 to Strength"],
+    ))
+    return items_parts, item_set_slots
+
+
 def build_pob2_xml(
     class_name: str,
     ascendancy: str,
@@ -231,6 +454,9 @@ def build_pob2_xml(
     route: dict[str, Any],
     tree_data: dict[str, Any],
     include_starter_weapon: bool = True,
+    dna: dict[str, Any] | None = None,
+    anoint_name: str | None = None,
+    secondary_support_map: dict[str, list[dict[str, Any]]] | None = None,
 ) -> str:
     """Produce a valid PoB2 XML string compatible with pob_parser and headless PoB2."""
     class_id, ascend_id, asc_internal_id = _resolve_class_ids(class_name, ascendancy, tree_data)
@@ -264,104 +490,20 @@ def build_pob2_xml(
     # --- Items ---
     items_parts: list[str] = []
     item_set_slots: list[str] = []
-    item_id_counter = 1
 
     if include_starter_weapon:
-        weapon_reqs = main_skill_entry.get("weapon_requirements") or []
-        tags_l = {str(t).lower() for t in (main_skill_entry.get("tags") or [])}
-        skill_types_l = {str(t).lower() for t in (main_skill_entry.get("skill_types") or [])}
-        is_spell = ("spell" in tags_l) or ("spell" in skill_types_l) or (
-            str(main_skill_entry.get("gem_type") or "").lower() == "spell"
+        items_parts, item_set_slots = _build_starter_gear_xml(
+            class_name=class_name,
+            main_skill_entry=main_skill_entry,
+            dna=dna,
+            anoint_name=anoint_name,
         )
-        if weapon_reqs:
-            first_req = str(weapon_reqs[0])
-            req_low = first_req.lower()
-            if req_low in _STARTER_RARE_WEAPON_MAP:
-                base_name = _STARTER_RARE_WEAPON_MAP[req_low]
-                item_text = (
-                    f"Rarity: RARE\n"
-                    f"Starter Blueprint\n"
-                    f"{base_name}\n"
-                    f"Item Level: 75\n"
-                    f"Quality: 20\n"
-                    f"Sockets: S S\n"
-                    f"Implicits: 0\n"
-                    f"110% increased Physical Damage\n"
-                    f"Adds 35 to 65 Physical Damage\n"
-                    f"14% increased Attack Speed\n"
-                    f"+2% to Critical Hit Chance\n"
-                )
-            elif is_spell:
-                item_text = (
-                    "Rarity: RARE\n"
-                    "Starter Spellwand\n"
-                    "Dueling Wand\n"
-                    "Item Level: 75\n"
-                    "Quality: 20\n"
-                    "Sockets: S\n"
-                    "Implicits: 0\n"
-                    "+2 to Level of all Spell Skills\n"
-                    "65% increased Spell Damage\n"
-                    "14% increased Cast Speed\n"
-                )
-            else:
-                base_name = _BASE_WEAPON_MAP.get(req_low, first_req)
-                item_text = (
-                    f"Rarity: NORMAL\n"
-                    f"{base_name}\n"
-                    f"Item Level: 1\n"
-                    f"Sockets: S\n"
-                )
-            items_parts.append(f'<Item id="1">{saxutils.escape(item_text)}</Item>')
-            item_set_slots.append('<Slot itemId="1" name="Weapon 1"/>')
-            item_id_counter = 2
-        elif is_spell:
-            # Pure spells like Ice Nova / Spark / Flameblast have empty weapon_requirements!
-            wand_text = (
-                "Rarity: RARE\n"
-                "Starter Spellwand\n"
-                "Dueling Wand\n"
-                "Item Level: 75\n"
-                "Quality: 20\n"
-                "Sockets: S\n"
-                "Implicits: 0\n"
-                "+2 to Level of all Spell Skills\n"
-                "65% increased Spell Damage\n"
-                "14% increased Cast Speed\n"
-            )
-            items_parts.append(f'<Item id="1">{saxutils.escape(wand_text)}</Item>')
-            item_set_slots.append('<Slot itemId="1" name="Weapon 1"/>')
-            item_id_counter = 2
-
-        # Baseline Starter Body Armour so PoB2 computes real EHP / ES / Evasion / Armour deltas
-        cls_l = (class_name or "").lower()
-        if cls_l in ("sorceress", "witch"):
-            arm_base, arm_mod = "Death Mantle", "65% increased Energy Shield\n+45 to maximum Energy Shield"
-        elif cls_l in ("ranger", "monk", "huntress", "shadow"):
-            arm_base, arm_mod = "Sleek Jacket", "65% increased Evasion Rating\n+65 to maximum Life"
-        else:
-            arm_base, arm_mod = "Soldier Cuirass", "65% increased Armour\n+75 to maximum Life"
-        arm_id = item_id_counter
-        arm_text = (
-            f"Rarity: RARE\n"
-            f"Starter Vestment\n"
-            f"{arm_base}\n"
-            f"Item Level: 75\n"
-            f"Quality: 20\n"
-            f"Sockets: S S\n"
-            f"Implicits: 0\n"
-            f"{arm_mod}\n"
-            f"+20% to all Elemental Resistances\n"
-        )
-        items_parts.append(f'<Item id="{arm_id}">{saxutils.escape(arm_text)}</Item>')
-        item_set_slots.append(f'<Slot itemId="{arm_id}" name="Body Armour"/>')
-
-    # Add empty slots for remaining equipment positions
-    for slot_name in ("Helmet", "Gloves", "Boots",
-                      "Amulet", "Ring 1", "Ring 2", "Belt"):
-        item_set_slots.append(
-            f'<Slot itemId="0" name="{saxutils.escape(slot_name)}"/>'
-        )
+    else:
+        for slot_name in (
+            "Weapon 1", "Weapon 2", "Helmet", "Body Armour",
+            "Gloves", "Boots", "Amulet", "Ring 1", "Ring 2", "Belt",
+        ):
+            item_set_slots.append(f'<Slot itemId="0" name="{saxutils.escape(slot_name)}"/>')
 
     items_attrs = _build_attrs([
         ("activeItemSet", "1"),
@@ -431,13 +573,15 @@ def build_pob2_xml(
     )
     skills_parts.append(main_skill_xml)
 
-    # Secondary skill groups
+    # Secondary skill groups (include utility supports when provided)
+    sec_sup_map = secondary_support_map or {}
     for sec_entry in secondary_entries:
+        sec_name_str = str(sec_entry.get("name", ""))
         sec_gem_attrs = _build_attrs([
             ("gemId", str(sec_entry.get("game_id") or sec_entry.get("gem_id") or "")),
             ("variantId", str(sec_entry.get("variant_id", ""))),
             ("skillId", str(sec_entry.get("granted_effect_id", ""))),
-            ("nameSpec", str(sec_entry.get("name", ""))),
+            ("nameSpec", sec_name_str),
             ("level", "20"),
             ("quality", "0"),
             ("enabled", "true"),
@@ -448,10 +592,29 @@ def build_pob2_xml(
             ("statSetIndex", "nil"),
             ("statSetIndexCalcs", "nil"),
         ])
+        sec_sup_xmls: list[str] = []
+        for ssup in sec_sup_map.get(sec_name_str.strip().lower()) or []:
+            ssup_attrs = _build_attrs([
+                ("gemId", str(ssup.get("game_id") or ssup.get("gem_id") or "")),
+                ("variantId", str(ssup.get("variant_id", ""))),
+                ("skillId", str(ssup.get("granted_effect_id", ""))),
+                ("nameSpec", str(ssup.get("name", ""))),
+                ("level", "1"),
+                ("quality", "0"),
+                ("enabled", "true"),
+                ("enableGlobal1", "true"),
+                ("enableGlobal2", "true"),
+                ("count", "1"),
+                ("corrupted", "false"),
+                ("statSetIndex", "nil"),
+                ("statSetIndexCalcs", "nil"),
+            ])
+            sec_sup_xmls.append(f'<Gem {ssup_attrs}/>')
         sec_xml = (
             '<Skill enabled="true" includeInFullDPS="false" label="" '
             'mainActiveSkill="1" mainActiveSkillCalcs="1" set1="true" set2="true" set3="true">'
             f'<Gem {sec_gem_attrs}/>'
+            + "".join(sec_sup_xmls) +
             '</Skill>'
         )
         skills_parts.append(sec_xml)
@@ -489,7 +652,7 @@ def build_pob2_xml(
         ("ascendClassId", str(ascend_id)),
         ("ascendancyInternalId", asc_internal_id),
         ("classId", str(class_id)),
-        ("classInternalId", class_name or ""),
+        ("classInternalId", str(class_id) if class_id else (class_name or "")),
         ("masteryEffects", ""),
         ("nodes", nodes_str),
         ("treeVersion", tree_version),
@@ -588,6 +751,29 @@ def _compute_synergy_score(
     return score
 
 
+def _is_disallowed_default_support(
+    supp: dict[str, Any],
+    defense_archetype: str = "",
+) -> bool:
+    """Reject solo-only conditionals (e.g. Uhtred's Exodus), lineage boss gems, and ES life-sacrifice traps."""
+    name_l = str(supp.get("name") or "").strip().lower()
+    desc_l = str(supp.get("description") or "").lower()
+    tags_l = {str(t).lower() for t in (supp.get("tags") or [])}
+
+    # Solo-only supports shut off completely inside a real 6-link!
+    if "uhtred's exodus" in name_l or "no other support" in desc_l or "only support" in desc_l:
+        return True
+    # Lineage supports are Pinnacle Boss unique drops — keep out of default starter 6-link
+    if "lineage" in tags_l:
+        return True
+    # Life-sacrifice trap kills ES/CI builds
+    if "es" in (defense_archetype or "").lower() and (
+        "extraction" == name_l or "sacrifice a portion of your life" in desc_l
+    ):
+        return True
+    return False
+
+
 def select_best_supports(
     main_skill_entry: dict[str, Any],
     dna_result: dict[str, Any],
@@ -596,10 +782,11 @@ def select_best_supports(
     base_xml_builder: Callable[[list[dict[str, Any]]], str] | None = None,
     top_n: int = 5,
 ) -> list[dict[str, Any]]:
-    """Select the best support gems for the main skill."""
+    """Select the best non-conflicting support gems for a real PoB2 6-link."""
     supports: list[dict[str, Any]] = catalog.get("supports") or []
     main_types = set(main_skill_entry.get("skill_types") or [])
     dna = dna_result.get("dna") or dna_result if isinstance(dna_result, dict) else {}
+    def_arch = str(dna.get("defense_archetype") or "")
     dna_with_types = {**dna, "skill_types": list(main_types)}
 
     # Filter and score
@@ -607,6 +794,8 @@ def select_best_supports(
     seen_families: dict[str, dict[str, Any]] = {}
 
     for supp in supports:
+        if _is_disallowed_default_support(supp, def_arch):
+            continue
         # Check exclude_skill_types
         exclude_types = set(supp.get("exclude_skill_types") or [])
         if exclude_types and exclude_types.intersection(main_types):
@@ -678,6 +867,7 @@ def select_best_supports(
                         cat_by_name[str(cs["name"]).strip().lower()] = cs
 
                 verified: list[dict[str, Any]] = []
+                verified_lineage_fallback: list[dict[str, Any]] = []
                 seen_fam: set[str] = set()
                 for row in batch["supports"]:
                     nm = str(row.get("name") or "")
@@ -693,22 +883,66 @@ def select_best_supports(
                     fam_key = str(fam_list[0]).lower() if fam_list else nm.strip().lower()
                     if fam_key in seen_fam:
                         continue
-                    seen_fam.add(fam_key)
                     merged = {
                         "name": cs.get("name") or nm,
                         "icon": cs.get("icon"),
                         "color": cs.get("color", 4),
                         "description": cs.get("description", ""),
                         "gem_family": fam_list,
+                        "tags": cs.get("tags") or [],
                         "game_id": cs.get("game_id") or gid,
                         "variant_id": cs.get("variant_id", ""),
                         "granted_effect_id": cs.get("granted_effect_id") or eff,
                     }
                     dps_pct = round(_safe_float(row.get("dps_pct"), 0.0), 2)
+                    if _is_disallowed_default_support(merged, def_arch):
+                        # Only save non-solo Lineage gems as emergency fallback if < top_n exist
+                        m_tags = {str(t).lower() for t in (merged.get("tags") or [])}
+                        m_name = str(merged.get("name") or "").lower()
+                        m_desc = str(merged.get("description") or "").lower()
+                        if (
+                            "lineage" in m_tags
+                            and "uhtred's exodus" not in m_name
+                            and "no other support" not in m_desc
+                            and "only support" not in m_desc
+                        ):
+                            verified_lineage_fallback.append(_make_support_result(merged, dps_pct, dps_pct, True))
+                        continue
+                    seen_fam.add(fam_key)
                     verified.append(_make_support_result(merged, dps_pct, dps_pct, True))
 
-                strong = [v for v in verified if _safe_float(v.get("dps_pct"), 0.0) > 0.5]
-                chosen = strong[:top_n] if len(strong) >= top_n else verified[:top_n]
+                pool = [v for v in verified if _safe_float(v.get("dps_pct"), 0.0) > 0.5]
+                if len(pool) < top_n:
+                    pool.extend(v for v in verified if v not in pool)
+                if len(pool) < top_n:
+                    pool.extend(verified_lineage_fallback)
+
+                # True 6-link marginal verification: ensure every picked support contributes > 0.5% TOGETHER!
+                chosen: list[dict[str, Any]] = []
+                idx_p = 0
+                while len(chosen) < top_n and idx_p < len(pool):
+                    cand = pool[idx_p]
+                    idx_p += 1
+                    test_group = chosen + [cand]
+                    if len(test_group) == 1:
+                        chosen.append(cand)
+                        continue
+                    try:
+                        prev_xml = base_xml_builder(chosen)
+                        new_xml = base_xml_builder(test_group)
+                        prev_ev = engine.evaluate(prev_xml, {})
+                        new_ev = engine.evaluate(new_xml, {})
+                        prev_dps = float(((prev_ev or {}).get("baseline") or {}).get("dps") or 0.0)
+                        new_dps = float(((new_ev or {}).get("baseline") or {}).get("dps") or 0.0)
+                        if prev_dps > 0:
+                            marg_pct = round(((new_dps - prev_dps) / prev_dps) * 100.0, 2)
+                            if marg_pct <= 0.5:
+                                continue
+                            cand = {**cand, "dps_pct": marg_pct, "synergy_score": marg_pct}
+                    except Exception:
+                        pass
+                    chosen.append(cand)
+
                 if chosen:
                     return chosen
         except Exception:
@@ -759,6 +993,9 @@ def _suggest_secondary_supports(
                     "name": entry.get("name", pname),
                     "icon": entry.get("icon"),
                     "description": str(entry.get("description") or "")[:120],
+                    "game_id": entry.get("game_id") or entry.get("gem_id") or "",
+                    "variant_id": entry.get("variant_id", ""),
+                    "granted_effect_id": entry.get("granted_effect_id") or entry.get("skill_id") or "",
                 })
         out.append({
             "skill_name": name,
@@ -1236,10 +1473,31 @@ def generate_full_plan(
     main_summary = kit_analysis.get("main_skill") or {}
     main_skill_entry = by_name.get(str(main_summary.get("name") or main_skill).strip().lower()) or main_summary
     secondary_entries: list[dict[str, Any]] = []
+    seen_sec_names: set[str] = {str(main_skill_entry.get("name") or main_skill).strip().lower()}
     for sec in kit_analysis.get("secondary_skills") or []:
         sec_name = str(sec.get("name") or "").strip().lower()
-        secondary_entries.append(by_name.get(sec_name) or sec)
+        if sec_name and sec_name not in seen_sec_names:
+            seen_sec_names.add(sec_name)
+            secondary_entries.append(by_name.get(sec_name) or sec)
+    # Auto-populate synergistic secondary skills from missing_links when user selected none
+    if not secondary_entries:
+        for ml in kit_analysis.get("missing_links") or []:
+            if len(secondary_entries) >= 3:
+                break
+            ml_name = str(ml.get("skill_name") or "").strip()
+            ml_low = ml_name.lower()
+            if not ml_low or ml_low in seen_sec_names:
+                continue
+            cat_entry = by_name.get(ml_low)
+            if cat_entry:
+                seen_sec_names.add(ml_low)
+                secondary_entries.append(cat_entry)
     dna_result = kit_analysis.get("dna") or kit_analysis
+    secondary_links = _suggest_secondary_supports(secondary_entries, catalog)
+    sec_support_map = {
+        str(sl.get("skill_name") or "").strip().lower(): list(sl.get("supports") or [])
+        for sl in secondary_links
+    }
 
     base_xml_builder = None
     if use_pob_engine and engine is not None and getattr(engine, "available", False):
@@ -1253,6 +1511,8 @@ def generate_full_plan(
                 secondary_entries=secondary_entries,
                 route=route,
                 tree_data=tree_data,
+                dna=dna_result,
+                secondary_support_map=sec_support_map,
             )
         base_xml_builder = _base_xml_builder
 
@@ -1265,7 +1525,29 @@ def generate_full_plan(
         top_n=5,
     )
 
-    # 5. Build initial XML & run PoB2 auto-optimization loop (eliminates point-neutral swaps!)
+    # 5. Build initial gear blueprint (to pick top Anoint before final PoB2 eval) & XML
+    league = getattr(economy_index, "league", None) or "Conquerors of Wraeclast"
+    spirit_budget = kit_analysis.get("spirit_budget") or {}
+    spirit_needed = bool(
+        int(spirit_budget.get("total_reserved") or 0) > 0
+        or int(spirit_budget.get("deficit") or 0) > 0
+    )
+    pre_blueprint = build_gear_blueprint(
+        dna_result=dna_result,
+        compiled_data=compiled_data,
+        economy_index=economy_index,
+        route_nodes=route.get("allocated_nodes") or [],
+        league=league,
+        trade_stats=trade_stats,
+        weapon_reqs=main_skill_entry.get("weapon_requirements") or [],
+        spirit_needed=spirit_needed,
+    )
+    top_anoint_name = (
+        str(pre_blueprint["recommended_anoints"][0].get("name") or "")
+        if pre_blueprint.get("recommended_anoints")
+        else None
+    )
+
     final_xml = build_pob2_xml(
         class_name=resolved_class or "",
         ascendancy=resolved_ascendancy or "",
@@ -1275,6 +1557,9 @@ def generate_full_plan(
         secondary_entries=secondary_entries,
         route=route,
         tree_data=tree_data,
+        dna=dna_result,
+        anoint_name=top_anoint_name,
+        secondary_support_map=sec_support_map,
     )
 
     pob_baseline: dict[str, Any] | None = None
@@ -1293,6 +1578,9 @@ def generate_full_plan(
                     secondary_entries=secondary_entries,
                     route=rt,
                     tree_data=tree_data,
+                    dna=dna_result,
+                    anoint_name=top_anoint_name,
+                    secondary_support_map=sec_support_map,
                 )
 
             opt_mode = "defense" if defense_pref in ("es_ci", "life_armour") else "balanced"
@@ -1322,15 +1610,8 @@ def generate_full_plan(
 
     export_code = encode_pob2_code(final_xml)
 
-    # 7. Build gear blueprint & secondary skill utility support links
-    league = getattr(economy_index, "league", None) or "Conquerors of Wraeclast"
+    # 7. Refresh gear blueprint against final route nodes so anoint isn't already allocated
     route_nodes = route.get("allocated_nodes") or []
-    spirit_budget = kit_analysis.get("spirit_budget") or {}
-    spirit_needed = bool(
-        int(spirit_budget.get("total_reserved") or 0) > 0
-        or int(spirit_budget.get("deficit") or 0) > 0
-    )
-
     gear_blueprint = build_gear_blueprint(
         dna_result=dna_result,
         compiled_data=compiled_data,
@@ -1341,7 +1622,6 @@ def generate_full_plan(
         weapon_reqs=main_skill_entry.get("weapon_requirements") or [],
         spirit_needed=spirit_needed,
     )
-    secondary_links = _suggest_secondary_supports(secondary_entries, catalog)
 
     return {
         "kit_analysis": kit_analysis,
