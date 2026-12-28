@@ -271,6 +271,18 @@ def normalize_pasted_item(raw_text: str) -> str:
                 ln = "{rune}" + ln.replace("(rune)", "").strip()
             if "(crafted)" in ln:
                 ln = "{crafted}" + ln.replace("(crafted)", "").strip()
+            if "(fractured)" in ln:
+                ln = "{fractured}" + ln.replace("(fractured)", "").strip()
+            if "(desecrated)" in ln:
+                ln = "{desecrated}" + ln.replace("(desecrated)", "").strip()
+            # PoB2 Lua ModParser drops percentage scaling mods prefixed with a leading '+'
+            # (e.g. "+26% increased Spell Damage" -> "26% increased Spell Damage").
+            ln = re.sub(
+                r"^(\{(?:crafted|enchant|rune|fractured|desecrated)\})?\+(\d+(?:\.\d+)?%\s+(?:increased|reduced|more|less)\b)",
+                lambda m: f"{m.group(1) or ''}{m.group(2)}",
+                ln,
+                flags=re.I,
+            )
             cleaned.append(ln)
 
     if not cleaned:

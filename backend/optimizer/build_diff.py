@@ -101,9 +101,9 @@ def _extract_stats(
 def _node_info(nid: int, nodes_map: dict[str, Any]) -> dict[str, Any]:
     """Build a summary dict for a single tree node."""
     n: dict[str, Any] = nodes_map.get(str(nid)) or nodes_map.get(nid) or {}
-    if n.get("isKeystone"):
+    if n.get("is_keystone") or n.get("isKeystone"):
         kind = "keystone"
-    elif n.get("isNotable"):
+    elif n.get("is_notable") or n.get("isNotable"):
         kind = "notable"
     else:
         kind = "small"

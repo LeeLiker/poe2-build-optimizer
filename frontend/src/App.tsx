@@ -61,6 +61,8 @@ export default function App() {
   const [treeData, setTreeData] = useState<TreeVisualData | null>(null);
   const [economyStatus, setEconomyStatus] = useState<EconomyStatus | null>(null);
   const [buildInput, setBuildInput] = useState<string>(SAMPLE_BUILD_URL);
+  const [activeBuildInput, setActiveBuildInput] = useState<string>("");
+  const effectiveBuildInput = (activeBuildInput || buildInput).trim();
   const [mode, setMode] = useState<OptimizerMode>("balanced");
   const [maxBudgetStr, setMaxBudgetStr] = useState<string>(() =>
     loadString(STORAGE_KEYS.maxBudget, "15")
@@ -167,6 +169,7 @@ export default function App() {
           max_budget_div: budgetOverride !== undefined ? budgetOverride : maxBudgetDiv,
         });
         setData(res);
+        setActiveBuildInput(targetInput);
         setSheetOpen(true);
         setFocusedNodeId(null);
         setAuditData(null);
@@ -187,8 +190,8 @@ export default function App() {
 
   const handleModeChange = (nextMode: OptimizerMode) => {
     setMode(nextMode);
-    if (data && buildInput.trim()) {
-      void runAnalysis(buildInput, nextMode, maxBudgetDiv);
+    if (data && effectiveBuildInput) {
+      void runAnalysis(effectiveBuildInput, nextMode, maxBudgetDiv);
     }
   };
 
@@ -230,8 +233,8 @@ export default function App() {
     try {
       const updated = await syncEconomy();
       setEconomyStatus(updated);
-      if (data && buildInput.trim()) {
-        void runAnalysis(buildInput, mode, maxBudgetDiv);
+      if (data && effectiveBuildInput) {
+        void runAnalysis(effectiveBuildInput, mode, maxBudgetDiv);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Economy sync failed");
@@ -241,7 +244,7 @@ export default function App() {
   };
 
   const handleRunAudit = useCallback(async () => {
-    const targetInput = buildInput.trim();
+    const targetInput = effectiveBuildInput;
     if (!targetInput) return;
     setAuditLoading(true);
     setError(null);
@@ -253,7 +256,7 @@ export default function App() {
     } finally {
       setAuditLoading(false);
     }
-  }, [buildInput, mode]);
+  }, [effectiveBuildInput, mode]);
 
   const handleOpenWorkbench = useCallback((slot: string) => {
     setDiffOpen(false);
@@ -711,7 +714,7 @@ export default function App() {
       <TopCommandPill
         buildInput={buildInput}
         onBuildInputChange={setBuildInput}
-        onAnalyze={() => void runAnalysis()}
+        onAnalyze={() => void runAnalysis(buildInput)}
         analyzing={analyzing}
         mode={mode}
         onModeChange={handleModeChange}
@@ -783,7 +786,7 @@ export default function App() {
         <BuildDiffDrawer
           open={diffOpen}
           onClose={() => setDiffOpen(false)}
-          currentBuildInput={buildInput}
+          currentBuildInput={effectiveBuildInput}
           currentData={data}
           diffResult={diffResult}
           onDiffResult={(res) => {
@@ -802,7 +805,7 @@ export default function App() {
           slot={workbenchSlot}
           equippedItem={data.build.equipped_items?.[workbenchSlot]}
           componentRecommendations={data.component_recommendations}
-          buildInput={buildInput}
+          buildInput={effectiveBuildInput}
           mode={mode}
           maxBudgetDiv={maxBudgetDiv}
           league={leagueName}
