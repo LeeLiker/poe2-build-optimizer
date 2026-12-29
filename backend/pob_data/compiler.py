@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -12,6 +13,21 @@ from typing import Any
 from backend.pob_data.lua_parser import parse_item_bases_lua, parse_lua_table
 
 _VERSION_RE = re.compile(r'<Version[^>]*\bnumber="([0-9]+(?:\.[0-9]+)*)"')
+_TREE_VER_RE = re.compile(r"^(\d+(?:_\d+)+)$")
+
+REQUIRED_COMPILED_FILES: tuple[str, ...] = (
+    "tree_1_0.json",
+    "runes.json",
+    "liquid_emotions.json",
+    "uniques.json",
+    "bases.json",
+    "tree_visuals_1_0.json",
+    "skill_icons.json",
+    "item_affixes.json",
+    "trade_stats.json",
+    "skill_catalog.json",
+)
+POB_META_FILENAME = "pob_meta.json"
 
 
 def _pob_candidate_dirs() -> list[Path]:
@@ -24,22 +40,72 @@ def _pob_candidate_dirs() -> list[Path]:
     return cands
 
 
+def parse_tree_version_tuple(version_str: str) -> tuple[int, ...]:
+    """Parse a TreeData version folder name like '1_0' or '2_1' into an int tuple."""
+    if not version_str or not _TREE_VER_RE.match(version_str.strip()):
+        return ()
+    try:
+        return tuple(int(part) for part in version_str.strip().split("_"))
+    except ValueError:
+        return ()
+
+
 def _parse_pob_manifest_version(pob_dir: Path) -> tuple[int, ...]:
     """Parse semver tuple from PoB2 manifest.xml, returning () when unavailable."""
-    manifest = pob_dir / "manifest.xml"
-    if not manifest.is_file():
+    ver_str = get_pob_version_string(pob_dir)
+    if not ver_str or ver_str == "unknown":
         return ()
+    try:
+        return tuple(int(part) for part in ver_str.split("."))
+    except ValueError:
+        return ()
+
+
+def get_pob_version_string(pob_dir: str | Path) -> str:
+    """Read the PoB2 version number string from manifest.xml, or 'unknown'."""
+    manifest = Path(pob_dir) / "manifest.xml"
+    if not manifest.is_file():
+        return "unknown"
     try:
         head = manifest.read_text(encoding="utf-8", errors="ignore")[:1024]
     except OSError:
-        return ()
+        return "unknown"
     m = _VERSION_RE.search(head)
-    if not m:
-        return ()
-    try:
-        return tuple(int(part) for part in m.group(1).split("."))
-    except ValueError:
-        return ()
+    return m.group(1) if m else "unknown"
+
+
+def detect_latest_tree_source(pob_dir: str | Path) -> tuple[str, Path] | None:
+    """Find the newest TreeData/<ver>/tree.lua (or tree.json fallback) in *pob_dir*."""
+    tree_root = Path(pob_dir) / "TreeData"
+    if not tree_root.is_dir():
+        return None
+    lua_cands: list[tuple[tuple[int, ...], str, Path]] = []
+    json_cands: list[tuple[tuple[int, ...], str, Path]] = []
+    for child in tree_root.iterdir():
+        if not child.is_dir():
+            continue
+        ver_tuple = parse_tree_version_tuple(child.name)
+        if not ver_tuple:
+            continue
+        lua_path = child / "tree.lua"
+        json_path = child / "tree.json"
+        if lua_path.is_file():
+            lua_cands.append((ver_tuple, child.name, lua_path))
+        elif json_path.is_file():
+            json_cands.append((ver_tuple, child.name, json_path))
+    if lua_cands:
+        _, ver_str, path = max(lua_cands, key=lambda item: item[0])
+        return (ver_str, path)
+    if json_cands:
+        _, ver_str, path = max(json_cands, key=lambda item: item[0])
+        return (ver_str, path)
+    return None
+
+
+def detect_latest_tree_dir(pob_dir: str | Path) -> Path | None:
+    """Return the directory containing the newest passive tree file in *pob_dir*."""
+    src = detect_latest_tree_source(pob_dir)
+    return src[1].parent if src is not None else None
 
 
 def detect_default_pob_dir() -> str:
@@ -47,42 +113,54 @@ def detect_default_pob_dir() -> str:
     env_dir = (os.environ.get("POB2_DIR") or "").strip()
     if env_dir:
         ep = Path(env_dir)
-        if (ep / "TreeData" / "1_0" / "tree.lua").is_file() or (ep / "Launch.lua").is_file():
+        if detect_latest_tree_source(ep) is not None or (ep / "Launch.lua").is_file():
             return str(ep)
 
     valid: list[Path] = [
         p for p in _pob_candidate_dirs()
-        if (p / "TreeData" / "1_0" / "tree.lua").is_file()
+        if detect_latest_tree_source(p) is not None
     ]
     if not valid:
         return r"C:\Users\karad\Desktop\PoB2"
 
-    def _sort_key(p: Path) -> tuple[tuple[int, ...], float]:
+    def _sort_key(p: Path) -> tuple[tuple[int, ...], tuple[int, ...], float]:
         ver = _parse_pob_manifest_version(p)
+        latest = detect_latest_tree_source(p)
+        tree_ver = parse_tree_version_tuple(latest[0]) if latest is not None else ()
         try:
-            mtime = (p / "TreeData" / "1_0" / "tree.lua").stat().st_mtime
+            mtime = latest[1].stat().st_mtime if latest is not None else 0.0
         except OSError:
             mtime = 0.0
-        return (ver, mtime)
+        return (ver, tree_ver, mtime)
 
     return str(max(valid, key=_sort_key))
 
 
 def detect_webp_tree_assets_dir(pob_dir: str | Path | None = None) -> Path | None:
-    """Find a TreeData/1_0 directory containing browser-ready .webp sprite sheets."""
+    """Find the newest TreeData/<ver> directory containing browser-ready .webp sprite sheets."""
     search_roots: list[Path] = []
     if pob_dir is not None:
         search_roots.append(Path(pob_dir))
     search_roots.extend(_pob_candidate_dirs())
     seen: set[str] = set()
     for root in search_roots:
-        tree_dir = root / "TreeData" / "1_0"
-        key = str(tree_dir).lower()
-        if key in seen:
+        tree_root = root / "TreeData"
+        if not tree_root.is_dir():
             continue
-        seen.add(key)
-        if (tree_dir / "skills.webp").is_file() and (tree_dir / "frame.webp").is_file():
-            return tree_dir
+        ver_dirs: list[tuple[tuple[int, ...], Path]] = []
+        for child in tree_root.iterdir():
+            if not child.is_dir():
+                continue
+            vt = parse_tree_version_tuple(child.name)
+            if vt:
+                ver_dirs.append((vt, child))
+        for _, tree_dir in sorted(ver_dirs, key=lambda item: item[0], reverse=True):
+            key = str(tree_dir).lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            if (tree_dir / "skills.webp").is_file() and (tree_dir / "frame.webp").is_file():
+                return tree_dir
     return None
 
 
@@ -145,32 +223,45 @@ def _strip_mod_tags(line: str) -> str:
 
 
 def _compile_tree(pob_path: Path) -> dict[str, Any]:
-    tree_lua_path = pob_path / "TreeData" / "1_0" / "tree.lua"
-    tree_05_path = pob_path / "TreeData" / "0_5" / "tree.json"
-
-    raw_05: dict[str, Any] = {}
-    if tree_05_path.is_file():
-        raw_05 = json.loads(tree_05_path.read_text(encoding="utf-8"))
-
-    if tree_lua_path.is_file():
-        version = "1_0"
-        raw_tree = parse_lua_table(tree_lua_path.read_text(encoding="utf-8", errors="replace"))
-    elif raw_05:
-        version = "0_5"
-        raw_tree = raw_05
-    else:
+    latest = detect_latest_tree_source(pob_path)
+    if latest is None:
         raise FileNotFoundError(f"No PoB2 passive tree found under {pob_path / 'TreeData'}")
+    version, tree_path = latest
 
-    # Build anoint recipe lookup from 0_5/tree.json (by string ID and exact notable name).
+    if tree_path.suffix.lower() == ".lua":
+        raw_tree = parse_lua_table(tree_path.read_text(encoding="utf-8", errors="replace"))
+    else:
+        raw_tree = json.loads(tree_path.read_text(encoding="utf-8"))
+
+    # Scan any legacy tree.json files (e.g. 0_5/tree.json) in ascending version order for anoint recipes & fallback classes.
     recipes_by_id: dict[str, list[str]] = {}
     recipes_by_name: dict[str, list[str]] = {}
-    for nid, node in (raw_05.get("nodes") or {}).items():
-        if isinstance(node, dict) and node.get("recipe"):
-            rec = [str(x) for x in _as_list(node["recipe"]) if x]
-            if rec:
-                recipes_by_id[str(nid)] = rec
-                if isinstance(node.get("name"), str) and node["name"].strip():
-                    recipes_by_name[node["name"].strip().lower()] = rec
+    fallback_classes_raw: list[Any] = []
+    tree_root = pob_path / "TreeData"
+    json_sources: list[tuple[tuple[int, ...], Path]] = []
+    if tree_root.is_dir():
+        for child in tree_root.iterdir():
+            if not child.is_dir():
+                continue
+            vt = parse_tree_version_tuple(child.name)
+            jp = child / "tree.json"
+            if vt and jp.is_file():
+                json_sources.append((vt, jp))
+    for _, jp in sorted(json_sources, key=lambda item: item[0]):
+        try:
+            raw_fb = json.loads(jp.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(raw_fb, dict):
+            if raw_fb.get("classes"):
+                fallback_classes_raw = _as_list(raw_fb["classes"])
+            for nid, node in (raw_fb.get("nodes") or {}).items():
+                if isinstance(node, dict) and node.get("recipe"):
+                    rec = [str(x) for x in _as_list(node["recipe"]) if x]
+                    if rec:
+                        recipes_by_id[str(nid)] = rec
+                        if isinstance(node.get("name"), str) and node["name"].strip():
+                            recipes_by_name[node["name"].strip().lower()] = rec
 
     constants = raw_tree.get("constants") if isinstance(raw_tree.get("constants"), dict) else {}
     orbit_radii = constants.get("orbitRadii") or []
@@ -271,8 +362,8 @@ def _compile_tree(pob_path: Path) -> dict[str, Any]:
         nodes_out[k]["connections"] = sorted(neighbors)
 
     raw_classes = _as_list(raw_tree.get("classes"))
-    if not raw_classes and raw_05.get("classes"):
-        raw_classes = _as_list(raw_05.get("classes"))
+    if not raw_classes and fallback_classes_raw:
+        raw_classes = fallback_classes_raw
     classes: list[dict[str, Any]] = []
     for cls in raw_classes:
         if not isinstance(cls, dict):
@@ -285,6 +376,7 @@ def _compile_tree(pob_path: Path) -> dict[str, Any]:
 
     return {
         "version": version,
+        "tree_version": version,
         "classes": classes,
         "class_starts": class_starts,
         "nodes": nodes_out,
@@ -505,3 +597,134 @@ def load_compiled_data(compiled_dir: str | Path = DEFAULT_COMPILED_DIR) -> dict[
         "uniques": json.loads((src / "uniques.json").read_text(encoding="utf-8")),
         "bases": json.loads((src / "bases.json").read_text(encoding="utf-8")),
     }
+
+
+def compute_pob_fingerprint(pob_dir: str | Path) -> dict[str, Any]:
+    """Compute a fast stat-based fingerprint of a local PoB2 installation."""
+    root = Path(pob_dir)
+    latest = detect_latest_tree_source(root)
+    tree_ver = latest[0] if latest is not None else "unknown"
+
+    rel_files: list[str] = [
+        "manifest.xml",
+        "GameVersions.lua",
+        "Data/Gems.lua",
+        "Data/ModRunes.lua",
+        "Data/ModItem.lua",
+        "Data/TradeSiteStats.lua",
+    ]
+    if latest is not None:
+        try:
+            rel_files.append(latest[1].relative_to(root).as_posix())
+        except ValueError:
+            rel_files.append(str(latest[1]))
+
+    files_info: dict[str, dict[str, int]] = {}
+    for rel in rel_files:
+        fp = Path(rel) if Path(rel).is_absolute() else (root / rel)
+        if fp.is_file():
+            try:
+                st = fp.stat()
+                files_info[rel] = {"size": int(st.st_size), "mtime_ns": int(st.st_mtime_ns)}
+            except OSError:
+                continue
+
+    dirs_info: dict[str, dict[str, int]] = {}
+    for rel_dir in ("Data/Uniques", "Data/Bases", "Data/Skills"):
+        dp = root / rel_dir
+        if not dp.is_dir():
+            continue
+        count = 0
+        max_mtime = 0
+        for lua_file in dp.glob("*.lua"):
+            try:
+                st = lua_file.stat()
+            except OSError:
+                continue
+            count += 1
+            if st.st_mtime_ns > max_mtime:
+                max_mtime = int(st.st_mtime_ns)
+        dirs_info[rel_dir] = {"count": count, "max_mtime_ns": max_mtime}
+
+    pob_version = get_pob_version_string(root)
+    core_payload = {
+        "pob_dir": str(root),
+        "pob_version": pob_version,
+        "tree_version": tree_ver,
+        "files": files_info,
+        "dirs": dirs_info,
+    }
+    digest = hashlib.sha256(
+        json.dumps(core_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()[:24]
+    return {
+        **core_payload,
+        "signature": digest,
+    }
+
+
+def load_pob_meta(compiled_dir: str | Path) -> dict[str, Any] | None:
+    """Load saved PoB2 compile metadata JSON, or None when missing/invalid."""
+    meta_path = Path(compiled_dir) / POB_META_FILENAME
+    if not meta_path.is_file():
+        return None
+    try:
+        data = json.loads(meta_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def save_pob_meta(compiled_dir: str | Path, meta: dict[str, Any]) -> None:
+    """Atomically write pob_meta.json inside *compiled_dir*."""
+    target = Path(compiled_dir) / POB_META_FILENAME
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = target.with_suffix(".json.tmp")
+    tmp_path.write_text(json.dumps(meta, indent=2, sort_keys=True), encoding="utf-8")
+    os.replace(tmp_path, target)
+
+
+def check_compiled_staleness(
+    pob_dir: str | Path,
+    compiled_dir: str | Path,
+) -> tuple[bool, str, dict[str, Any]]:
+    """Compare local PoB2 fingerprint against compiled JSONs in *compiled_dir*."""
+    cdir = Path(compiled_dir)
+    current_fp = compute_pob_fingerprint(pob_dir)
+
+    missing = [name for name in REQUIRED_COMPILED_FILES if not (cdir / name).is_file()]
+    if missing:
+        return (True, f"missing_compiled_files: {', '.join(missing[:3])}", current_fp)
+
+    saved_meta = load_pob_meta(cdir)
+    if saved_meta is None:
+        source_mtimes = [info["mtime_ns"] for info in current_fp["files"].values()]
+        source_mtimes.extend(info["max_mtime_ns"] for info in current_fp["dirs"].values() if info["max_mtime_ns"] > 0)
+        compiled_mtimes: list[int] = []
+        for name in REQUIRED_COMPILED_FILES:
+            try:
+                compiled_mtimes.append(int((cdir / name).stat().st_mtime_ns))
+            except OSError:
+                pass
+        tree_ver_matches = False
+        try:
+            tree_raw = json.loads((cdir / "tree_1_0.json").read_text(encoding="utf-8"))
+            tree_ver_matches = str(tree_raw.get("version") or "") == str(current_fp["tree_version"])
+        except (OSError, ValueError):
+            tree_ver_matches = False
+        if source_mtimes and compiled_mtimes and min(compiled_mtimes) >= max(source_mtimes) and tree_ver_matches:
+            return (False, "seed_meta_needed", current_fp)
+        return (True, "missing_pob_meta", current_fp)
+
+    old_pob_ver = saved_meta.get("pob_version")
+    if old_pob_ver != current_fp["pob_version"]:
+        return (True, f"pob_version_changed: {old_pob_ver} -> {current_fp['pob_version']}", current_fp)
+
+    old_tree_ver = saved_meta.get("tree_version")
+    if old_tree_ver != current_fp["tree_version"]:
+        return (True, f"tree_version_changed: {old_tree_ver} -> {current_fp['tree_version']}", current_fp)
+
+    if saved_meta.get("signature") != current_fp["signature"]:
+        return (True, "pob_files_modified", current_fp)
+
+    return (False, "up_to_date", current_fp)

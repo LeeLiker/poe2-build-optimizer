@@ -5,7 +5,10 @@ import type {
   GearAuditResponse,
   GearCompareResponse,
   GearSynthesizeResponse,
+  LaunchUpdaterResponse,
   OptimizerMode,
+  PatchStatus,
+  SystemSyncResponse,
   TreeVisualData,
 } from "../types/optimizer";
 
@@ -37,6 +40,32 @@ export function syncEconomy(league?: string): Promise<EconomyStatus> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(league ? { league } : {}),
+  });
+}
+
+export function fetchPatchStatus(): Promise<PatchStatus> {
+  return requestJson<PatchStatus>("/api/system/patch-status");
+}
+
+export function triggerSystemSync(opts?: {
+  force_pob?: boolean;
+  force_economy?: boolean;
+  check_upstream?: boolean;
+}): Promise<SystemSyncResponse> {
+  return requestJson<SystemSyncResponse>("/api/system/sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      force_pob: opts?.force_pob ?? false,
+      force_economy: opts?.force_economy ?? true,
+      check_upstream: opts?.check_upstream ?? true,
+    }),
+  });
+}
+
+export function launchPoB2Updater(): Promise<LaunchUpdaterResponse> {
+  return requestJson<LaunchUpdaterResponse>("/api/system/launch-pob-updater", {
+    method: "POST",
   });
 }
 

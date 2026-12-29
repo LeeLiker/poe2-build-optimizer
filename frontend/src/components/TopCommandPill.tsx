@@ -3,6 +3,7 @@ import {
   Clock,
   Coins,
   Compass,
+  ExternalLink,
   HelpCircle,
   Link2,
   Loader2,
@@ -14,7 +15,7 @@ import {
   Sparkles,
   TrendingUp,
 } from "lucide-react";
-import type { OptimizerMode } from "../types/optimizer";
+import type { OptimizerMode, PatchStatus } from "../types/optimizer";
 import type { AppMode } from "../types/planner";
 import type { LiveStatusResponse } from "../types/studio";
 import type { RecentBuildEntry } from "../utils/storage";
@@ -34,6 +35,9 @@ export interface TopCommandPillProps {
   economyLoaded: boolean;
   syncing: boolean;
   onSync: () => void;
+  patchStatus?: PatchStatus | null;
+  onForceRecompilePoB?: () => void;
+  onLaunchPoBUpdater?: () => void;
   currencyIcons?: Record<string, string>;
   appMode: AppMode;
   onAppModeChange: (m: AppMode) => void;
@@ -63,7 +67,7 @@ const QUICK_GUIDES: Record<AppMode, { title: string; bullets: string[] }> = {
   optimize: {
     title: "Optimize Mode — 10-Second Guide",
     bullets: [
-      "Click My PoB2 or paste any pobb.in link to highlight upgrades directly on the real 5,422-node tree.",
+      "Click My PoB2 or paste any pobb.in link to highlight upgrades on the full PoE 2 passive tree synced automatically with PoB2 & poe.ninja.",
       "Follow the Health Radar pills & DO THIS NEXT hero card for the highest DPS/EHP per Divine.",
       "Open any slot in Gear Workbench and send it straight to Craft Coach in one click.",
     ],
@@ -101,6 +105,9 @@ export function TopCommandPill(props: TopCommandPillProps) {
     economyLoaded,
     syncing,
     onSync,
+    patchStatus,
+    onForceRecompilePoB,
+    onLaunchPoBUpdater,
     currencyIcons,
     appMode,
     onAppModeChange,
@@ -117,12 +124,14 @@ export function TopCommandPill(props: TopCommandPillProps) {
   const [liveOpen, setLiveOpen] = useState(false);
   const [recentOpen, setRecentOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [patchOpen, setPatchOpen] = useState(false);
   const liveRef = useRef<HTMLDivElement | null>(null);
   const recentRef = useRef<HTMLDivElement | null>(null);
   const guideRef = useRef<HTMLDivElement | null>(null);
+  const patchRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!liveOpen && !recentOpen && !guideOpen) return;
+    if (!liveOpen && !recentOpen && !guideOpen && !patchOpen) return;
     const onDocClick = (e: MouseEvent) => {
       const target = e.target as Node;
       if (liveOpen && liveRef.current && !liveRef.current.contains(target)) {
@@ -134,10 +143,21 @@ export function TopCommandPill(props: TopCommandPillProps) {
       if (guideOpen && guideRef.current && !guideRef.current.contains(target)) {
         setGuideOpen(false);
       }
+      if (patchOpen && patchRef.current && !patchRef.current.contains(target)) {
+        setPatchOpen(false);
+      }
     };
     document.addEventListener("mousedown", onDocClick);
     return () => document.removeEventListener("mousedown", onDocClick);
-  }, [liveOpen, recentOpen, guideOpen]);
+  }, [liveOpen, recentOpen, guideOpen, patchOpen]);
+
+  const treeLabel =
+    patchStatus?.tree_version && patchStatus.tree_version !== "unknown"
+      ? patchStatus.tree_version.replace(/_/g, ".")
+      : "—";
+  const patchNeedsAttention = Boolean(
+    patchStatus?.pob_update_available || patchStatus?.compiled_stale || patchStatus?.last_error
+  );
 
   const divIcon = currencyIcons?.["Divine Orb"];
   const exIcon = currencyIcons?.["Exalted Orb"];
@@ -516,13 +536,118 @@ export function TopCommandPill(props: TopCommandPillProps) {
             <span>⌘K</span>
           </button>
         )}
+        {patchStatus && (
+          <div className="live-pill-anchor" ref={patchRef}>
+            <button
+              type="button"
+              className={`patch-pill-btn${patchNeedsAttention ? " warn" : ""}`}
+              onClick={() => setPatchOpen((v) => !v)}
+              title={
+                patchStatus.pob_update_available
+                  ? `PoB2 update available: ${patchStatus.upstream_pob_version}`
+                  : `PoB2 ${patchStatus.pob_version} · Tree ${treeLabel} · Auto-Sync`
+              }
+              aria-label="Patch and auto-sync status"
+            >
+              <span className={`patch-dot ${patchNeedsAttention ? "warn" : "ok"}`} />
+              <span>v{patchStatus.pob_version !== "unknown" ? patchStatus.pob_version : "?"}</span>
+            </button>
+            {patchOpen && (
+              <div className="patch-popover glass-card" role="dialog" aria-label="Patch & Auto-Sync">
+                <div className="live-popover-header">
+                  <strong>Patch &amp; Auto-Sync</strong>
+                  <span className="live-mode-tag">
+                    {patchStatus.auto_watch_enabled ? "Auto-Watch ON" : "Standby"}
+                  </span>
+                </div>
+                <div className="live-popover-meta">
+                  <div>
+                    PoB2 Local: <strong>{patchStatus.pob_version}</strong>
+                    {patchStatus.upstream_pob_version && (
+                      <>
+                        {" "}· Latest: <strong>{patchStatus.upstream_pob_version}</strong>
+                      </>
+                    )}
+                  </div>
+                  {patchStatus.pob_update_available && (
+                    <div className="patch-alert-line">
+                      Update available on GitHub ({patchStatus.upstream_pob_version})
+                    </div>
+                  )}
+                  <div>
+                    Passive Tree: <strong>{treeLabel}</strong> ({patchStatus.tree_nodes.toLocaleString()} nodes)
+                  </div>
+                  <div>
+                    League: <strong>{patchStatus.league || leagueName}</strong>
+                    {patchStatus.economy_age_minutes !== null && (
+                      <> · {Math.round(patchStatus.economy_age_minutes)}m ago</>
+                    )}
+                  </div>
+                  <div>
+                    Data State:{" "}
+                    <strong style={{ color: patchStatus.compiled_stale ? "#fcd34d" : "#86efac" }}>
+                      {patchStatus.compiled_stale ? `Stale (${patchStatus.stale_reason})` : "Up to date"}
+                    </strong>
+                  </div>
+                  {patchStatus.last_sync_summary && (
+                    <div className="patch-summary-line">{patchStatus.last_sync_summary}</div>
+                  )}
+                  {patchStatus.last_error && (
+                    <div className="patch-error-line">{patchStatus.last_error}</div>
+                  )}
+                </div>
+                <div className="patch-actions">
+                  <button
+                    type="button"
+                    className="patch-action-btn primary"
+                    disabled={syncing}
+                    onClick={() => onSync()}
+                  >
+                    {syncing ? "Syncing..." : "Sync Patch & League"}
+                  </button>
+                  {onForceRecompilePoB && (
+                    <button
+                      type="button"
+                      className="patch-action-btn"
+                      disabled={syncing}
+                      onClick={() => onForceRecompilePoB()}
+                    >
+                      Force Recompile PoB2
+                    </button>
+                  )}
+                  {patchStatus.pob_update_available && (
+                    <div className="patch-action-row">
+                      {patchStatus.pob_update_exe_available && onLaunchPoBUpdater && (
+                        <button
+                          type="button"
+                          className="patch-action-btn warn"
+                          onClick={() => onLaunchPoBUpdater()}
+                        >
+                          Launch PoB2 Updater
+                        </button>
+                      )}
+                      <a
+                        className="patch-action-link"
+                        href={patchStatus.pob_releases_url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Releases <ExternalLink size={11} aria-hidden />
+                      </a>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         <button
           type="button"
           className="glass-btn-ghost"
           onClick={onSync}
           disabled={syncing}
-          title="Sync economy data"
-          aria-label="Sync economy data"
+          title="Sync PoB2 patch & live league economy"
+          aria-label="Sync PoB2 patch & live league economy"
         >
           <RefreshCw size={15} className={syncing ? "spin" : undefined} aria-hidden />
         </button>

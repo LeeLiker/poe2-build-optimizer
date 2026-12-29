@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 import threading
 from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from backend.auto_updater import AutoPatchManager
 from backend.live_economy import (
     DEFAULT_CACHE_PATH,
     EconomyIndex,
@@ -38,7 +40,10 @@ from backend.pob_data.compiler import (
     DEFAULT_COMPILED_DIR,
     DEFAULT_POB_DIR,
     compile_pob2_data,
+    detect_default_pob_dir,
+    detect_latest_tree_dir,
     detect_webp_tree_assets_dir,
+    get_pob_version_string,
     load_compiled_data,
 )
 from backend.pob_data.skill_catalog import compile_skill_catalog
@@ -83,6 +88,44 @@ class SyncEconomyRequest(BaseModel):
 
 class RefreshPoBDataRequest(BaseModel):
     pob_dir: str = DEFAULT_POB_DIR
+
+
+class SystemSyncRequest(BaseModel):
+    force_pob: bool = False
+    force_economy: bool = True
+    check_upstream: bool = True
+
+
+_MEDIA_TYPES: dict[str, str] = {
+    ".webp": "image/webp",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".svg": "image/svg+xml",
+}
+
+
+def _media_type_for(path: Path) -> str | None:
+    return _MEDIA_TYPES.get(path.suffix.lower())
+
+
+def _resolve_safe_asset(base_dir: Path | None, asset_path: str) -> tuple[Path | None, bool]:
+    """Resolve *asset_path* strictly inside *base_dir*. Returns (path_or_none, forbidden)."""
+    if base_dir is None or not asset_path:
+        return (None, False)
+    if asset_path.startswith(("/", "\\")) or "\x00" in asset_path:
+        return (None, True)
+    norm_parts = asset_path.replace("\\", "/").split("/")
+    if ".." in norm_parts:
+        return (None, True)
+    try:
+        base_resolved = base_dir.resolve()
+        target = (base_resolved / asset_path).resolve()
+        if not target.is_relative_to(base_resolved):
+            return (None, True)
+    except (OSError, ValueError):
+        return (None, True)
+    return (target if target.is_file() else None, False)
 
 
 class GearAuditRequest(BaseModel):
@@ -157,15 +200,21 @@ class AppState:
         economy_cache_path: str | Path = DEFAULT_CACHE_PATH,
         pob_dir: str | Path = DEFAULT_POB_DIR,
         enable_pob_engine: bool = True,
+        auto_detect_pob_dir: bool = False,
     ) -> None:
         self.compiled_dir = Path(compiled_dir)
         self.economy_cache_path = Path(economy_cache_path)
         self.pob_dir = Path(pob_dir)
+        self.enable_pob_engine = enable_pob_engine
         self.compiled: dict[str, Any] | None = None
         self.tree_visuals: dict[str, Any] | None = None
         self.skill_icons: dict[str, dict[str, Any]] = {}
+        self.skill_catalog: dict[str, Any] | None = None
         self.item_affixes: dict[str, Any] | None = None
         self.trade_stats: dict[str, str] | None = None
+        self.tree_assets_dir: Path | None = None
+        self.pob_assets_dir: Path | None = None
+        self.data_revision: int = 1
         self._affix_lock = threading.Lock()
         self.economy_snap: dict[str, Any] | None = None
         self.economy_index = EconomyIndex({})
@@ -173,7 +222,30 @@ class AppState:
         self.live_session = LiveSessionManager(
             session_path=self.economy_cache_path.parent / "live_session.json"
         )
+        self.auto_updater = AutoPatchManager(
+            self,
+            auto_detect_pob_dir=auto_detect_pob_dir,
+        )
+        self.refresh_asset_dirs()
         self.reload()
+
+    def refresh_asset_dirs(self) -> None:
+        self.tree_assets_dir = (
+            detect_webp_tree_assets_dir(self.pob_dir) or detect_latest_tree_dir(self.pob_dir)
+        )
+        assets_candidate = self.pob_dir / "Assets"
+        self.pob_assets_dir = assets_candidate if assets_candidate.is_dir() else None
+
+    def restart_pob_engine(self) -> None:
+        old_engine = self.pob_engine
+        self.pob_engine = None
+        if old_engine is not None:
+            try:
+                old_engine.close()
+            except Exception:
+                pass
+        if self.enable_pob_engine:
+            self.pob_engine = PoB2Engine(pob_dir=self.pob_dir)
 
     def ensure_affixes(self) -> tuple[dict[str, Any], dict[str, str]]:
         if self.item_affixes is None or self.trade_stats is None:
@@ -217,6 +289,7 @@ class AppState:
         if snap:
             self.economy_snap = snap
             self.economy_index = EconomyIndex(snap)
+        self.refresh_asset_dirs()
 
     def economy_status(self) -> dict[str, Any]:
         snap = self.economy_snap or {}
@@ -235,11 +308,36 @@ class AppState:
 def create_app(
     compiled_dir: str | Path = DEFAULT_COMPILED_DIR,
     economy_cache_path: str | Path = DEFAULT_CACHE_PATH,
-    pob_dir: str | Path = DEFAULT_POB_DIR,
+    pob_dir: str | Path | None = None,
     enable_pob_engine: bool = True,
+    enable_auto_sync: bool = False,
 ) -> FastAPI:
     """Create a configured FastAPI app instance."""
-    app = FastAPI(title="PoE2 Build Optimizer API", version="0.1.0")
+    auto_detect = pob_dir is None
+    resolved_pob_dir = Path(detect_default_pob_dir()) if pob_dir is None else Path(pob_dir)
+    state = AppState(
+        compiled_dir=compiled_dir,
+        economy_cache_path=economy_cache_path,
+        pob_dir=resolved_pob_dir,
+        enable_pob_engine=enable_pob_engine,
+        auto_detect_pob_dir=auto_detect,
+    )
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        if enable_auto_sync:
+            state.auto_updater.start_background_watcher()
+        try:
+            yield
+        finally:
+            state.auto_updater.stop_background_watcher()
+            if state.pob_engine is not None:
+                try:
+                    state.pob_engine.close()
+                except Exception:
+                    pass
+
+    app = FastAPI(title="PoE2 Build Optimizer API", version="0.1.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -247,25 +345,45 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    state = AppState(
-        compiled_dir=compiled_dir,
-        economy_cache_path=economy_cache_path,
-        pob_dir=pob_dir,
-        enable_pob_engine=enable_pob_engine,
-    )
     app.state.optimizer_state = state
 
-    tree_assets_dir = detect_webp_tree_assets_dir(Path(pob_dir)) or (Path(pob_dir) / "TreeData" / "1_0")
-    if tree_assets_dir.is_dir():
-        app.mount("/api/tree-assets", StaticFiles(directory=str(tree_assets_dir)), name="tree_assets")
+    @app.get("/api/tree-assets/{asset_path:path}")
+    def serve_tree_asset(asset_path: str) -> FileResponse:
+        target, forbidden = _resolve_safe_asset(state.tree_assets_dir, asset_path)
+        if forbidden:
+            raise HTTPException(status_code=403, detail="Invalid asset path")
+        if target is None:
+            fallback_dir = detect_latest_tree_dir(state.pob_dir)
+            if fallback_dir is not None and fallback_dir != state.tree_assets_dir:
+                target, forbidden = _resolve_safe_asset(fallback_dir, asset_path)
+                if forbidden:
+                    raise HTTPException(status_code=403, detail="Invalid asset path")
+        if target is None:
+            raise HTTPException(status_code=404, detail="Tree asset not found")
+        return FileResponse(
+            target,
+            media_type=_media_type_for(target),
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
 
-    pob_assets_dir = Path(pob_dir) / "Assets"
-    if pob_assets_dir.is_dir():
-        app.mount("/api/pob-assets", StaticFiles(directory=str(pob_assets_dir)), name="pob_assets")
+    @app.get("/api/pob-assets/{asset_path:path}")
+    def serve_pob_asset(asset_path: str) -> FileResponse:
+        target, forbidden = _resolve_safe_asset(state.pob_assets_dir, asset_path)
+        if forbidden:
+            raise HTTPException(status_code=403, detail="Invalid asset path")
+        if target is None:
+            raise HTTPException(status_code=404, detail="PoB asset not found")
+        return FileResponse(
+            target,
+            media_type=_media_type_for(target),
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
-        tree_nodes = len(((state.compiled or {}).get("tree") or {}).get("nodes") or {})
+        tree_obj = (state.compiled or {}).get("tree") or {}
+        tree_nodes = len(tree_obj.get("nodes") or {})
+        patch_status = state.auto_updater.get_status()
         return {
             "status": "ok",
             "compiled_loaded": state.compiled is not None,
@@ -275,7 +393,30 @@ def create_app(
             "economy_loaded": state.economy_index.loaded,
             "league": state.economy_index.league,
             "pob_engine_available": bool(state.pob_engine and state.pob_engine.available),
+            "pob_version": get_pob_version_string(state.pob_dir),
+            "tree_version": str(tree_obj.get("version") or "unknown"),
+            "data_revision": state.data_revision,
+            "pob_update_available": bool(patch_status.get("pob_update_available")),
         }
+
+    @app.get("/api/system/patch-status")
+    def system_patch_status() -> dict[str, Any]:
+        return state.auto_updater.get_status()
+
+    @app.post("/api/system/sync")
+    def system_sync(req: SystemSyncRequest | None = None) -> dict[str, Any]:
+        payload = req or SystemSyncRequest()
+        result = state.auto_updater.sync_all(
+            force_pob=payload.force_pob,
+            force_economy=payload.force_economy,
+            check_upstream=payload.check_upstream,
+            check_new_league=True,
+        )
+        return {**result, "economy": state.economy_status()}
+
+    @app.post("/api/system/launch-pob-updater")
+    def system_launch_pob_updater() -> dict[str, Any]:
+        return state.auto_updater.launch_pob2_updater()
 
     @app.get("/api/economy/status")
     def economy_status() -> dict[str, Any]:
@@ -307,33 +448,16 @@ def create_app(
 
     @app.post("/api/pob-data/refresh")
     def pob_data_refresh(req: RefreshPoBDataRequest | None = None) -> dict[str, Any]:
-        pob_dir = req.pob_dir if req else DEFAULT_POB_DIR
+        target_dir = Path(req.pob_dir) if (req and req.pob_dir) else None
         try:
-            counts = compile_pob2_data(pob_dir=pob_dir, out_dir=state.compiled_dir)
-            state.tree_visuals = compile_tree_visuals(
-                pob_dir=pob_dir,
-                out_path=state.compiled_dir / "tree_visuals_1_0.json",
-            )
-            state.skill_icons = compile_skill_icons(
-                pob_dir=pob_dir,
-                out_path=state.compiled_dir / "skill_icons.json",
-            )
-            state.item_affixes = compile_item_affixes(
-                pob_dir=pob_dir,
-                out_path=state.compiled_dir / "item_affixes.json",
-            )
-            state.trade_stats = compile_trade_stats(
-                pob_dir=pob_dir,
-                out_path=state.compiled_dir / "trade_stats.json",
-            )
-            state.skill_catalog = compile_skill_catalog(
-                pob_dir=pob_dir,
-                out_path=state.compiled_dir / "skill_catalog.json",
-            )
+            counts = state.auto_updater.recompile_all_pob_data(target_dir)
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        state.compiled = load_compiled_data(state.compiled_dir)
-        return {"status": "ok", "counts": counts}
+        return {
+            "status": "ok",
+            "counts": counts,
+            "patch_status": state.auto_updater.get_status(),
+        }
 
     @app.post("/api/analyze")
     def analyze(req: AnalyzeRequest) -> dict[str, Any]:
@@ -901,4 +1025,4 @@ def create_app(
     return app
 
 
-app = create_app()
+app = create_app(enable_auto_sync=True)

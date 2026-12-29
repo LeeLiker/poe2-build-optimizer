@@ -12,6 +12,7 @@ from backend.pob_data.compiler import (
     DEFAULT_POB_DIR,
     _as_list,
     _at,
+    detect_latest_tree_source,
     detect_webp_tree_assets_dir,
 )
 from backend.pob_data.lua_parser import parse_lua_table
@@ -60,11 +61,17 @@ def compile_tree_visuals(
     pob_dir: str | Path = DEFAULT_POB_DIR,
     out_path: str | Path = DEFAULT_TREE_VISUALS_PATH,
 ) -> dict[str, Any]:
-    """Parse TreeData/1_0/tree.lua into a compact canvas-ready JSON payload."""
+    """Parse newest TreeData/<ver>/tree.lua into a compact canvas-ready JSON payload."""
     pob_path = Path(pob_dir)
-    tree_lua_path = pob_path / "TreeData" / "1_0" / "tree.lua"
-    if not tree_lua_path.is_file():
-        raise FileNotFoundError(f"PoB2 tree.lua not found at {tree_lua_path}")
+    latest = detect_latest_tree_source(pob_path)
+    if latest is None:
+        raise FileNotFoundError(f"PoB2 tree.lua not found under {pob_path / 'TreeData'}")
+    latest_ver, tree_lua_path = latest
+    if tree_lua_path.suffix.lower() != ".lua":
+        candidate_lua = tree_lua_path.parent / "tree.lua"
+        if not candidate_lua.is_file():
+            raise FileNotFoundError(f"PoB2 tree.lua not found at {candidate_lua}")
+        tree_lua_path = candidate_lua
 
     raw_tree = parse_lua_table(tree_lua_path.read_text(encoding="utf-8", errors="replace"))
     raw_sprites = raw_tree.get("spriteCoords") if isinstance(raw_tree.get("spriteCoords"), dict) else {}
@@ -272,7 +279,7 @@ def compile_tree_visuals(
             }
 
     payload: dict[str, Any] = {
-        "version": "1_0",
+        "version": latest_ver,
         "bounds": {
             "min_x": round(float(raw_tree.get("min_x", -15000) or -15000), 1),
             "max_x": round(float(raw_tree.get("max_x", 15000) or 15000), 1),
@@ -304,7 +311,7 @@ def load_tree_visuals(
     p = Path(path)
     if p.is_file():
         return json.loads(p.read_text(encoding="utf-8"))
-    tree_lua = Path(pob_dir) / "TreeData" / "1_0" / "tree.lua"
-    if tree_lua.is_file():
+    latest = detect_latest_tree_source(pob_dir)
+    if latest is not None and latest[1].suffix.lower() == ".lua":
         return compile_tree_visuals(pob_dir=pob_dir, out_path=p)
     return None

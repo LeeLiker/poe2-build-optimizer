@@ -561,3 +561,47 @@ export interface SavedSnapshot {
   ehp: number;
   es: number;
 }
+
+export interface PatchStatus {
+  pob_dir: string;
+  pob_version: string;
+  upstream_pob_version: string | null;
+  pob_update_available: boolean;
+  pob_update_exe_available: boolean;
+  pob_releases_url: string;
+  tree_version: string;
+  tree_nodes: number;
+  league: string | null;
+  detected_active_league: string | null;
+  economy_loaded: boolean;
+  economy_fetched_at: string | number | null;
+  economy_age_minutes: number | null;
+  compiled_stale: boolean;
+  stale_reason: string;
+  last_pob_compile_at: string | null;
+  data_revision: number;
+  syncing: boolean;
+  auto_watch_enabled: boolean;
+  last_check_at: string | null;
+  last_sync_summary: string;
+  last_error: string | null;
+}
+
+export interface SystemSyncResponse {
+  recompiled: boolean;
+  stale_reason: string;
+  economy_synced: boolean;
+  league_changed: boolean;
+  counts: Record<string, number> | null;
+  errors: string[];
+  status: PatchStatus;
+  economy: EconomyStatus;
+}
+
+export interface LaunchUpdaterResponse {
+  launched: boolean;
+  executable?: string;
+  message?: string;
+  reason?: string;
+  releases_url?: string;
+}

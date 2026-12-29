@@ -2732,3 +2732,146 @@ body,
     margin: 0 1px;
   }
 }
+
+/* ─── Auto-Patch & League Sync Pill ─── */
+.patch-pill-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 21, 34, 0.62);
+  color: rgba(241, 245, 249, 0.92);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.patch-pill-btn:hover {
+  border-color: rgba(229, 181, 103, 0.48);
+  background: rgba(26, 34, 52, 0.82);
+}
+
+.patch-pill-btn.warn {
+  border-color: rgba(245, 158, 11, 0.56);
+  background: rgba(120, 53, 15, 0.34);
+  color: #fde68a;
+}
+
+.patch-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.patch-dot.ok {
+  background: #4ade80;
+  box-shadow: 0 0 6px rgba(74, 222, 128, 0.7);
+}
+
+.patch-dot.warn {
+  background: #fbbf24;
+  box-shadow: 0 0 6px rgba(251, 191, 36, 0.75);
+}
+
+.patch-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 286px;
+  padding: 12px 13px;
+  border-radius: 14px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.patch-alert-line {
+  color: #fcd34d;
+  font-weight: 600;
+}
+
+.patch-summary-line {
+  color: rgba(203, 213, 225, 0.82);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.patch-error-line {
+  color: #fca5a5;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.patch-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.patch-action-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.patch-action-btn {
+  appearance: none;
+  flex: 1;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f1f5f9;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.patch-action-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.patch-action-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.patch-action-btn.primary {
+  border-color: rgba(229, 181, 103, 0.52);
+  background: rgba(229, 181, 103, 0.16);
+  color: #fef3c7;
+}
+
+.patch-action-btn.warn {
+  border-color: rgba(245, 158, 11, 0.58);
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+}
+
+.patch-action-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
+  font-size: 11px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.patch-action-link:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.28);
+}

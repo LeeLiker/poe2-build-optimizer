@@ -736,7 +736,9 @@ def build_pob2_xml(
     dex_nodes = ",".join(str(n) for n in (attr_overrides.get("dex") or []))
     int_nodes = ",".join(str(n) for n in (attr_overrides.get("int") or []))
 
-    tree_version = str(tree_data.get("tree_version") or route.get("tree_version") or "1_0")
+    tree_version = str(
+        tree_data.get("version") or tree_data.get("tree_version") or route.get("tree_version") or "1_0"
+    )
 
     spec_attrs = _build_attrs([
         ("ascendClassId", str(ascend_id)),
@@ -1280,7 +1282,7 @@ def build_gear_blueprint(
     compiled_data: dict[str, Any],
     economy_index: Any = None,
     route_nodes: list[int] | None = None,
-    league: str = "Conquerors of Wraeclast",
+    league: str = "Standard",
     trade_stats: dict[str, str] | None = None,
     weapon_reqs: list[str] | None = None,
     spirit_needed: bool = False,
@@ -1647,7 +1649,7 @@ def generate_full_plan(
     )
 
     # 5. Build initial gear blueprint (to pick top Anoint before final PoB2 eval) & XML
-    league = getattr(economy_index, "league", None) or "Conquerors of Wraeclast"
+    league = getattr(economy_index, "league", None) or "Standard"
     spirit_budget = kit_analysis.get("spirit_budget") or {}
     spirit_needed = bool(
         int(spirit_budget.get("total_reserved") or 0) > 0

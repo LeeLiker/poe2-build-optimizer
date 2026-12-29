@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   analyzeBuild,
   fetchEconomyStatus,
+  fetchPatchStatus,
   fetchTreeVisuals,
+  launchPoB2Updater,
   runGearAuditApi,
-  syncEconomy,
+  triggerSystemSync,
 } from "./api/client";
 import { analyzeSkillKitApi, generateSkillPlanApi } from "./api/plannerClient";
 import { fetchLiveStatus, selectLiveCharacter, fetchActiveLiveBuild } from "./api/studioClient";
@@ -41,6 +43,7 @@ import type {
   HoveredTreeNode,
   InspectorTab,
   OptimizerMode,
+  PatchStatus,
   TreeVisualData,
 } from "./types/optimizer";
 import type {
@@ -60,6 +63,8 @@ export default function App() {
   // ── Optimize mode state ──────────────────────────────────────────────
   const [treeData, setTreeData] = useState<TreeVisualData | null>(null);
   const [economyStatus, setEconomyStatus] = useState<EconomyStatus | null>(null);
+  const [patchStatus, setPatchStatus] = useState<PatchStatus | null>(null);
+  const lastDataRevRef = useRef<number | null>(null);
   const [buildInput, setBuildInput] = useState<string>(SAMPLE_BUILD_URL);
   const [activeBuildInput, setActiveBuildInput] = useState<string>("");
   const effectiveBuildInput = (activeBuildInput || buildInput).trim();
@@ -133,6 +138,24 @@ export default function App() {
       .then((st) => setEconomyStatus(st))
       .catch(() => {});
 
+    const pollPatch = () => {
+      fetchPatchStatus()
+        .then((ps) => {
+          setPatchStatus(ps);
+          if (
+            lastDataRevRef.current !== null &&
+            ps.data_revision > lastDataRevRef.current
+          ) {
+            fetchTreeVisuals().then((tv) => setTreeData(tv)).catch(() => {});
+            fetchEconomyStatus().then((st) => setEconomyStatus(st)).catch(() => {});
+          }
+          lastDataRevRef.current = ps.data_revision;
+        })
+        .catch(() => {});
+    };
+    pollPatch();
+    const patchTimer = window.setInterval(pollPatch, 60000);
+
     const pollLive = () => {
       fetchLiveStatus()
         .then((ls) => setLiveStatus(ls))
@@ -140,8 +163,31 @@ export default function App() {
     };
     pollLive();
     const liveTimer = window.setInterval(pollLive, 5000);
-    return () => window.clearInterval(liveTimer);
+    return () => {
+      window.clearInterval(liveTimer);
+      window.clearInterval(patchTimer);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!patchStatus?.syncing) return;
+    const fastTimer = window.setInterval(() => {
+      fetchPatchStatus()
+        .then((ps) => {
+          setPatchStatus(ps);
+          if (
+            lastDataRevRef.current !== null &&
+            ps.data_revision > lastDataRevRef.current
+          ) {
+            fetchTreeVisuals().then((tv) => setTreeData(tv)).catch(() => {});
+            fetchEconomyStatus().then((st) => setEconomyStatus(st)).catch(() => {});
+          }
+          lastDataRevRef.current = ps.data_revision;
+        })
+        .catch(() => {});
+    }, 5000);
+    return () => window.clearInterval(fastTimer);
+  }, [patchStatus?.syncing]);
 
   const handleSelectLive = useCallback(
     async (payload: {
@@ -274,19 +320,44 @@ export default function App() {
     runAnalysis,
   ]);
 
-  const handleSyncEconomy = async () => {
+  const handleSyncEconomy = async (forcePob = false) => {
     setSyncing(true);
     setError(null);
     try {
-      const updated = await syncEconomy();
-      setEconomyStatus(updated);
+      const res = await triggerSystemSync({
+        force_pob: forcePob,
+        force_economy: true,
+        check_upstream: true,
+      });
+      setPatchStatus(res.status);
+      setEconomyStatus(res.economy);
+      lastDataRevRef.current = res.status.data_revision;
+      if (res.recompiled) {
+        const tv = await fetchTreeVisuals();
+        setTreeData(tv);
+      }
       if (data && effectiveBuildInput) {
         void runAnalysis(effectiveBuildInput, mode, maxBudgetDiv);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Economy sync failed");
+      setError(err instanceof Error ? err.message : "Patch & economy sync failed");
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const handleForceRecompilePoB = () => {
+    void handleSyncEconomy(true);
+  };
+
+  const handleLaunchPoBUpdater = async () => {
+    try {
+      const res = await launchPoB2Updater();
+      if (!res.launched && res.reason) {
+        setError(res.reason);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to launch PoB2 updater");
     }
   };
 
@@ -770,8 +841,11 @@ export default function App() {
         leagueName={leagueName}
         exPerDiv={exPerDiv}
         economyLoaded={Boolean(economyStatus?.loaded || data?.economy.loaded)}
-        syncing={syncing}
-        onSync={() => void handleSyncEconomy()}
+        syncing={syncing || Boolean(patchStatus?.syncing)}
+        onSync={() => void handleSyncEconomy(false)}
+        patchStatus={patchStatus}
+        onForceRecompilePoB={handleForceRecompilePoB}
+        onLaunchPoBUpdater={() => void handleLaunchPoBUpdater()}
         currencyIcons={data?.economy.currency_icons || economyStatus?.currency_icons}
         appMode={appMode}
         onAppModeChange={setAppMode}
