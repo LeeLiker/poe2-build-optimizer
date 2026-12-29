@@ -121,18 +121,28 @@ end
 
 local function dpsOf(o)
     if not o then return 0 end
-    local fd = safeNum(o.FullDPS)
-    if fd > 0 then return fd end
+    -- Prefer live-recomputed single-skill fields (CombinedDPS/TotalDPS) before FullDPS,
+    -- because GetMiscCalculator fast overrides do not always recompute FullDPS when includeInFullDPS="true".
     local cd = safeNum(o.CombinedDPS)
     if cd > 0 then return cd end
     local td = safeNum(o.TotalDPS)
     if td > 0 then return td end
+    local fd = safeNum(o.FullDPS)
+    if fd > 0 then return fd end
     local tdot = safeNum(o.TotalDotDPS)
     if tdot > 0 then return tdot end
     local idps = safeNum(o.IgniteDPS)
     if idps > 0 then return idps end
     local dot = safeNum(o.TotalDot)
     if dot > 0 then return dot end
+    if type(o.Minion) == "table" then
+        local mcd = safeNum(o.Minion.CombinedDPS)
+        if mcd > 0 then return mcd end
+        local mtd = safeNum(o.Minion.TotalDPS)
+        if mtd > 0 then return mtd end
+        local mdot = safeNum(o.Minion.TotalDotDPS)
+        if mdot > 0 then return mdot end
+    end
     return safeNum(o.AverageDamage)
 end
 

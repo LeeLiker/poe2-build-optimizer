@@ -319,7 +319,7 @@ def enrich_with_pob_deltas(
     verified_anoints = []
     for i, an in enumerate(anoint_list):
         if _attach(an, an_res.get(str(i))):
-            if _pob_gain(an, mode) > 0.05:
+            if _pob_gain(an, mode) > 0.25:
                 verified_anoints.append(an)
         else:
             verified_anoints.append(an)

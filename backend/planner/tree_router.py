@@ -88,6 +88,9 @@ _WEAPON_GATES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("dagger", ("with daggers", "with a dagger")),
     ("claw", ("with claws", "with a claw")),
     ("flail", ("with flails", "with a flail")),
+    ("talisman", ("with talismans", "with a talisman", "while shapeshifted")),
+    ("trap", ("with traps", "thrown trap", "traps you throw")),
+    ("shield", ("with a shield", "with shields", "shield block")),
 )
 
 
@@ -96,6 +99,7 @@ def _node_mismatched_weapon(
     stats_low: str,
     delivery: str,
     weapon_reqs: list[str] | None,
+    mechanics: set[str] | None = None,
 ) -> bool:
     if not delivery:
         return False
@@ -108,12 +112,17 @@ def _node_mismatched_weapon(
     if matched_family is None:
         return False
     if delivery in ("spell", "minion"):
-        return True
+        return matched_family != "shield"
+    mechs = mechanics or set()
     reqs_l = " ".join(str(r) for r in (weapon_reqs or [])).lower()
+    if "trap" in mechs and not reqs_l:
+        return matched_family != "trap"
     if not reqs_l or "any martial" in reqs_l:
         return False
     if "unarmed" in reqs_l and not any(f in reqs_l for f, _ in _WEAPON_GATES):
         return True
+    if matched_family == "shield" and any(k in reqs_l for k in ("shield", "buckler", "targe", "spear", "one hand")):
+        return False
     # Check if matched weapon family is allowed by skill's weapon_requirements
     return matched_family not in reqs_l
 
@@ -133,7 +142,7 @@ def _score_node_breakdown(
     stats = node.get("stats") or []
     name_low = str(node.get("name") or "").lower()
     stats_low = " ".join(str(s) for s in stats).lower()
-    if stats and _node_mismatched_weapon(name_low, stats_low, delivery, weapon_reqs):
+    if stats and _node_mismatched_weapon(name_low, stats_low, delivery, weapon_reqs, mechanics=mechanics):
         return (0.0, 0.0, 0.0, 0.0)
 
     if stats:

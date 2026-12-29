@@ -127,7 +127,17 @@ def _derive_dna(
     if defense_pref in DEFENSE_PREFS:
         archetype = defense_pref
     else:
-        archetype = {"int": "es_ci", "dex": "life_evasion", "str": "life_armour"}[dominant]
+        main_wreqs = {str(w).lower() for w in (main.get("weapon_requirements") or [])}
+        main_name_l = str(main.get("name") or "").lower()
+        is_trap_skill = "trap" in main_tags or "trap" in main_name_l or "hazard" in main_tags
+        is_dagger_claw = any("dagger" in w or "claw" in w for w in main_wreqs)
+        is_talisman = any("talisman" in w for w in main_wreqs)
+        if delivery == "attack" and (is_dagger_claw or is_trap_skill):
+            archetype = "life_evasion"
+        elif delivery == "attack" and is_talisman:
+            archetype = "life_armour"
+        else:
+            archetype = {"int": "es_ci", "dex": "life_evasion", "str": "life_armour"}[dominant]
 
     return {
         "delivery": delivery,
@@ -135,6 +145,9 @@ def _derive_dna(
         "mechanics": mechanics,
         "dominant_attribute": dominant,
         "defense_archetype": archetype,
+        "weapon_requirements": list(main.get("weapon_requirements") or []),
+        "main_skill_name": str(main.get("name") or ""),
+        "main_tags": sorted(main_tags),
     }
 
 
@@ -380,7 +393,14 @@ def _missing_links(
     )
     if not has_travel:
         dom = dna["dominant_attribute"]
-        if dom == "int":
+        main_wreqs_l = " ".join(str(w).lower() for w in (dna.get("weapon_requirements") or []))
+        if "crossbow" in main_wreqs_l or ("bow" in main_wreqs_l and "crossbow" not in main_wreqs_l):
+            add("movement", ("Escape Shot", "Blink"), "Ranged-compatible travel skill.")
+        elif "spear" in main_wreqs_l:
+            add("movement", ("Disengage", "Escape Shot"), "Spear-compatible travel skill.")
+        elif "dagger" in main_wreqs_l:
+            add("movement", ("Whirling Blades", "Blink"), "Dagger-compatible travel skill.")
+        elif dom == "int":
             add("movement", ("Blink",), "Int-friendly travel skill.")
         elif dom == "dex":
             add("movement", ("Escape Shot", "Vaulting Impact"), "Dex-friendly travel skill.")
@@ -426,26 +446,69 @@ def _recommend_ascendancies(
     tree_data: dict[str, Any], dna: dict[str, Any], stat_weights: dict[str, float],
     playstyle: str = "auto",
     compatible_weapons: list[str] | None = None,
+    kit_names: set[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Rank ascendancies by capped TOP-4 notable stat fit plus thematic/weapon bonuses."""
+    """Rank ascendancies by capped TOP-4 notable stat fit plus gated keyword & thematic bonuses."""
     nodes = tree_data.get("nodes") or {}
     dom = dna["dominant_attribute"]
     attr_classes = CLASS_ATTR_BONUS.get(dom, set())
     dt_set = set(dna["damage_types"])
     mech_set = set(dna["mechanics"])
+    main_tags = {str(t).lower() for t in (dna.get("main_tags") or [])}
+    main_name_l = str(dna.get("main_skill_name") or "").lower()
     delivery = dna["delivery"]
+    archetype = str(dna.get("defense_archetype") or "").lower()
+    kit_set = kit_names or set()
     weapon_reqs = {str(w).lower() for w in (compatible_weapons or dna.get("weapon_requirements") or [])}
-    is_bow = any("bow" in w and "crossbow" not in w for w in weapon_reqs) or (
-        delivery == "attack" and "projectile" in mech_set and not any(k in w for w in weapon_reqs for k in ("crossbow", "mace", "sword", "axe", "quarterstaff"))
+    is_trap_hazard = (
+        "trap" in mech_set or "trap" in main_tags or "trap" in main_name_l
+        or "hazard" in main_tags or "mine" in mech_set
+        or "detonat" in str(dna.get("raw_mechanics_text") or "").lower()
     )
-    is_crossbow = any("crossbow" in w for w in weapon_reqs) or "grenade" in mech_set
+    is_shield_skill = any(k in w for w in weapon_reqs for k in ("armoured shield", "any shield", "buckler", "targe"))
+    is_bow = any("bow" in w and "crossbow" not in w for w in weapon_reqs) or (
+        delivery == "attack"
+        and "projectile" in mech_set
+        and not is_trap_hazard
+        and not is_shield_skill
+        and not any(k in w for w in weapon_reqs for k in ("crossbow", "mace", "sword", "axe", "quarterstaff", "spear", "dagger", "claw", "talisman", "shield", "buckler", "targe"))
+    )
+    is_crossbow = any("crossbow" in w for w in weapon_reqs) or "grenade" in mech_set or "grenade" in main_name_l
     is_qstaff = any("quarterstaff" in w for w in weapon_reqs)
     is_melee_slam = any(k in w for w in weapon_reqs for k in ("mace", "axe", "sword", "flail")) or "slam" in mech_set
     is_sword = any("sword" in w for w in weapon_reqs)
     is_dagger_claw = any(k in w for w in weapon_reqs for k in ("dagger", "claw"))
-    is_trap_hazard = any(k in mech_set for k in ("trap", "mine", "hazard", "duration")) or "detonat" in str(dna.get("raw_mechanics_text") or "").lower()
+    is_spear = any("spear" in w for w in weapon_reqs)
+    is_talisman = any("talisman" in w for w in weapon_reqs) or any(k in main_tags for k in ("shapeshift", "bear", "wolf"))
+    is_plant_spell = delivery == "spell" and "plant" in main_tags
+    is_totem = delivery == "totem" or "totem" in main_tags or "totem" in main_name_l
     is_poison = "poison" in mech_set or "poison" in dt_set or "chaos" in dt_set
-    is_shield_block = any(k in weapon_reqs for k in ("shield", "one hand sword", "one hand mace", "axe", "flail")) or "block" in mech_set or "guard" in mech_set
+    is_shield_block = is_shield_skill or any(k in weapon_reqs for k in ("shield", "one hand sword", "one hand mace", "axe", "flail")) or "block" in mech_set or "guard" in mech_set
+
+    # Gate KEYWORD_BONUS so unrelated notables (e.g. Invoker's ES/Chill/Shock) never hijack other archetypes.
+    active_kw_bonus: dict[str, int] = {}
+    if "archmage" in kit_set or playstyle == "mana_stack":
+        active_kw_bonus["archmage"] = KEYWORD_BONUS["archmage"]
+    if delivery == "spell" or playstyle == "mana_stack":
+        active_kw_bonus["mana"] = KEYWORD_BONUS["mana"]
+    if archetype == "es_ci":
+        active_kw_bonus["energy shield"] = KEYWORD_BONUS["energy shield"]
+    if "fire" in dt_set:
+        active_kw_bonus["ignite"] = KEYWORD_BONUS["ignite"]
+    if "cold" in dt_set:
+        active_kw_bonus["chill"] = KEYWORD_BONUS["chill"]
+    if "lightning" in dt_set:
+        active_kw_bonus["shock"] = KEYWORD_BONUS["shock"]
+    if "curse" in mech_set:
+        active_kw_bonus["curse"] = KEYWORD_BONUS["curse"]
+    if delivery == "minion":
+        active_kw_bonus["minion"] = KEYWORD_BONUS["minion"]
+    if "slam" in mech_set:
+        active_kw_bonus["slam"] = KEYWORD_BONUS["slam"]
+    if "projectile" in mech_set:
+        active_kw_bonus["projectile"] = KEYWORD_BONUS["projectile"]
+    if "channelling" in mech_set:
+        active_kw_bonus["channelling"] = KEYWORD_BONUS["channelling"]
 
     results: list[dict[str, Any]] = []
     for cls in tree_data.get("classes") or []:
@@ -462,7 +525,7 @@ def _recommend_ascendancies(
                 stats = node.get("stats") or []
                 ns = min(45.0, float(score_stat_lines(stats, stat_weights)["total"]))
                 text = ((node.get("name") or "") + " " + " ".join(stats)).lower()
-                for kw, bonus in KEYWORD_BONUS.items():
+                for kw, bonus in active_kw_bonus.items():
                     if kw in text:
                         ns += bonus
                 for dt in dt_set:
@@ -479,14 +542,16 @@ def _recommend_ascendancies(
             if cls_name in attr_classes:
                 score += 18
 
-            # --- Smart ascendancy affinity scoring ---
+            # --- Smart ascendancy affinity scoring across all 10 PoE 2 1.0 classes ---
             asc_name_l = asc_name.lower()
             if asc_name_l in _ATTACK_ONLY_ASCENDANCIES and delivery in ("spell", "minion"):
                 score -= 75.0
             if asc_name_l in _CASTER_ONLY_ASCENDANCIES and delivery == "attack":
                 score -= 55.0
+            if asc_name_l == "invoker" and delivery in ("minion", "totem"):
+                score -= 60.0
 
-            # Thematic Attack / Weapon / Minion bonuses
+            # Thematic Attack / Weapon / Minion / Totem / Trap / Shapeshift bonuses
             if delivery == "attack":
                 if is_bow:
                     if asc_name_l == "deadeye":
@@ -499,17 +564,46 @@ def _recommend_ascendancies(
                         score -= 60
                 elif is_crossbow:
                     if asc_name_l == "witchhunter":
-                        score += 85
-                    elif asc_name_l == "gemling legionnaire":
-                        score += 65
+                        score += 110
                     elif asc_name_l == "tactician":
-                        score += 55
+                        score += 95
+                    elif asc_name_l == "gemling legionnaire":
+                        score += 80
+                    elif asc_name_l == "invoker":
+                        score -= 30
+                elif is_spear:
+                    if asc_name_l == "amazon":
+                        score += 110
+                    elif asc_name_l == "ritualist":
+                        score += 75
+                    elif asc_name_l == "spirit walker":
+                        score += 65
+                    elif asc_name_l == "invoker":
+                        score -= 30
+                elif is_talisman:
+                    if asc_name_l == "shaman":
+                        score += 115
+                    elif asc_name_l == "oracle":
+                        score += 90
+                    elif asc_name_l == "invoker":
+                        score -= 35
                 elif is_qstaff:
                     if asc_name_l == "invoker":
-                        score += 85
+                        score += 110
+                    elif asc_name_l == "martial artist":
+                        score += 80
                     elif asc_name_l == "acolyte of chayula":
-                        score += 45
-                elif is_melee_slam:
+                        score += 65
+                elif is_shield_skill:
+                    if asc_name_l == "knight":
+                        score += 115
+                    elif asc_name_l == "warbringer":
+                        score += 85
+                    elif asc_name_l == "smith of kitava":
+                        score += 70
+                    elif asc_name_l == "invoker":
+                        score -= 35
+                elif is_melee_slam and not is_talisman:
                     if asc_name_l == "titan":
                         score += 82
                     elif asc_name_l == "warbringer":
@@ -523,24 +617,65 @@ def _recommend_ascendancies(
 
             if is_sword and delivery == "attack":
                 if asc_name_l == "master at arms":
-                    score += 35
+                    score += 45
                 elif asc_name_l == "knight":
                     score += 22
 
             if is_dagger_claw:
                 if asc_name_l == "assassin":
-                    score += 85
+                    score += 110
                 elif asc_name_l == "infiltrator":
-                    score += 65
+                    score += 75
+                elif asc_name_l == "acolyte of chayula" and "chaos" in dt_set:
+                    score += 55
+                elif asc_name_l == "invoker":
+                    score -= 30
+
+            if is_trap_hazard:
+                if asc_name_l == "infiltrator":
+                    score += 110
+                elif asc_name_l == "assassin":
+                    score += 60
+                elif asc_name_l == "acolyte of chayula" and "chaos" in dt_set:
+                    score += 40
+                elif asc_name_l == "invoker":
+                    score -= 30
 
             if is_poison and asc_name_l == "assassin":
                 score += 45 if delivery == "attack" else 28
 
-            if is_trap_hazard and asc_name_l == "infiltrator":
-                score += 40
-
             if "chaos" in dt_set and asc_name_l == "assassin":
                 score += 20
+
+            if is_totem:
+                if asc_name_l == "warbringer":
+                    score += 115
+                elif asc_name_l == "titan":
+                    score += 85
+                elif asc_name_l == "tactician":
+                    score += 60
+                elif asc_name_l == "invoker":
+                    score -= 40
+
+            if is_plant_spell:
+                if asc_name_l == "oracle":
+                    score += 115
+                elif asc_name_l == "shaman":
+                    score += 85
+                elif asc_name_l == "blood mage":
+                    score += 35
+
+            if delivery == "minion":
+                if asc_name_l == "infernalist":
+                    score += 115
+                elif asc_name_l == "lich":
+                    score += 105
+                elif asc_name_l == "abyssal lich":
+                    score += 85
+                elif asc_name_l == "disciple of varashta":
+                    score += 65
+                elif asc_name_l in ("invoker", "martial artist"):
+                    score -= 60
 
             if playstyle == "hit_crit" and asc_name_l == "assassin":
                 score += 28
@@ -721,6 +856,7 @@ def analyze_skill_kit(
         "recommended_ascendancies": _recommend_ascendancies(
             tree_data, dna, stat_weights, active_playstyle,
             compatible_weapons=weapon_compat.get("compatible_weapons"),
+            kit_names=kit_names,
         ),
         "recommended_keystones": _recommend_keystones(tree_data, dna, stat_weights, kit_names, active_playstyle),
         "all_classes": all_classes,

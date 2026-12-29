@@ -33,10 +33,13 @@ _UNIQUE_CAT_TO_SLOTS: dict[str, tuple[str, ...]] = {
     "amulet": ("Amulet",),
     "ring": ("Ring 1", "Ring 2"),
     "shield": ("Weapon 2",),
+    "buckler": ("Weapon 2",),
+    "targe": ("Weapon 2",),
     "focus": ("Weapon 2",),
     "quiver": ("Weapon 2",),
     "wand": ("Weapon 1",),
     "staff": ("Weapon 1",),
+    "quarterstaff": ("Weapon 1",),
     "bow": ("Weapon 1",),
     "crossbow": ("Weapon 1",),
     "sceptre": ("Weapon 1", "Weapon 2"),
@@ -48,11 +51,21 @@ _UNIQUE_CAT_TO_SLOTS: dict[str, tuple[str, ...]] = {
     "claw": ("Weapon 1",),
     "flail": ("Weapon 1",),
     "talisman": ("Weapon 1",),
+    "trap": ("Weapon 1",),
+    "traptool": ("Weapon 1",),
 }
 
 _WEAPON_CLASSES = (
     "wand", "staff", "bow", "crossbow", "sceptre", "spear",
     "mace", "sword", "axe", "dagger", "claw", "flail", "quarterstaff",
+    "talisman", "trap",
+)
+
+_TWO_HAND_KEYWORDS: tuple[str, ...] = (
+    "quarterstaff", "crossbow", "talisman", "trap", "bow",
+    "greathammer", "greatclub", "longsword", "greatsword", "greataxe",
+    "maul", "halberd", "two hand", "two-hand", "primordial blade",
+    "tyrant blade", "khanda", "warstaff", "chiming staff",
 )
 
 _BREACH_CATALYSTS = (
@@ -116,11 +129,35 @@ def _detect_weapon_class(base_type: str) -> str | None:
             return wc
     if "focus" in low:
         return "focus"
-    if "buckler" in low or "shield" in low:
+    if "buckler" in low or "targe" in low or "shield" in low:
         return "shield"
     if "quiver" in low:
         return "quiver"
+    if "greathammer" in low or "greatclub" in low or "maul" in low:
+        return "mace"
+    if "longsword" in low or "shortsword" in low or "blade" in low or "saber" in low:
+        return "sword"
     return None
+
+
+def _is_two_handed_equipped(w1_item: dict[str, Any] | None, compiled_data: dict[str, Any]) -> bool:
+    if not w1_item:
+        return False
+    base = str(w1_item.get("base_type") or "").strip().lower()
+    if not base:
+        return False
+    for b in compiled_data.get("bases") or ():
+        if str(b.get("name") or "").strip().lower() == base:
+            tags = {str(t).lower() for t in (b.get("tags") or ())}
+            itype = str(b.get("item_type") or "").lower()
+            if "two_hand_weapon" in tags or "twohand" in tags or "two hand" in itype:
+                return True
+            if "one_hand_weapon" in tags or "onehand" in tags or "one hand" in itype:
+                return False
+            break
+    if "wand" in base or "sceptre" in base or "shortsword" in base or "dagger" in base or "claw" in base:
+        return False
+    return any(kw in base for kw in _TWO_HAND_KEYWORDS) or ("staff" in base)
 
 
 def _matching_rune_slots(slot_name: str, base_type: str) -> set[str]:
@@ -394,7 +431,12 @@ def recommend_upgrades(
             continue
         sc = score_stat_lines(nd.get("stats") or [], weights, archetype=arch)
         delta = sc["total"] - current_anoint_score
-        if delta <= 0:
+        if current_anoint_name and current_anoint_score > 0:
+            if str(nd.get("name") or "").strip().lower() == current_anoint_name.strip().lower():
+                continue
+            if sc["total"] < 0.72 * current_anoint_score:
+                continue
+        elif delta <= 0:
             continue
         full_emotions = [emotion_map.get(str(e).strip().lower(), f"Liquid {e}") for e in nd["recipe"]]
         ex_parts = [econ.get_price_ex(fn) for fn in full_emotions]
@@ -545,8 +587,12 @@ def recommend_upgrades(
         slot_scores[slot_name] = score_stat_lines(all_lines, weights, archetype=arch)["total"]
 
     unique_upgrades: list[dict[str, Any]] = []
-    current_wep_class = _detect_weapon_class(str((items.get("Weapon 1") or {}).get("base_type") or ""))
-    current_off_class = _detect_weapon_class(str((items.get("Weapon 2") or {}).get("base_type") or ""))
+    w1_item = items.get("Weapon 1")
+    w2_item = items.get("Weapon 2")
+    is_unarmed = not w1_item and not w2_item
+    w1_is_two_handed = _is_two_handed_equipped(w1_item, compiled_data)
+    current_wep_class = _detect_weapon_class(str((w1_item or {}).get("base_type") or ""))
+    current_off_class = _detect_weapon_class(str((w2_item or {}).get("base_type") or ""))
 
     for uniq in compiled_data.get("uniques") or ():
         cat = str(uniq.get("category") or "").lower()
@@ -567,12 +613,20 @@ def recommend_upgrades(
             continue
 
         for slot_name in target_slots:
-            # Weapon / Off-hand class guard (e.g. never suggest a Bow for a Wand build).
+            if is_unarmed and slot_name in ("Weapon 1", "Weapon 2"):
+                continue
+            # Weapon / Off-hand class guard (never suggest a Bow for a Wand, or Shield for a 2H weapon).
             if slot_name == "Weapon 1" and current_wep_class and cat not in (current_wep_class,):
                 if not (current_wep_class in ("wand", "staff") and cat in ("wand", "staff")):
                     continue
-            if slot_name == "Weapon 2" and current_off_class and cat not in (current_off_class,):
-                continue
+            if slot_name == "Weapon 2":
+                if w1_is_two_handed:
+                    if current_wep_class == "bow" and cat == "quiver":
+                        pass
+                    else:
+                        continue
+                elif current_off_class and cat not in (current_off_class,):
+                    continue
 
             curr_item = items.get(slot_name) or {}
             curr_name_low = str(curr_item.get("name") or "").lower()
@@ -607,6 +661,10 @@ def recommend_upgrades(
     rare_targets: list[dict[str, Any]] = []
     sorted_slots = sorted(_MAIN_SLOTS, key=lambda s: slot_scores.get(s, 0.0))
     for slot_name in sorted_slots:
+        if slot_name == "Weapon 2" and w1_is_two_handed and current_wep_class != "bow":
+            continue
+        if is_unarmed and slot_name in ("Weapon 1", "Weapon 2"):
+            continue
         item = items.get(slot_name)
         if not item:
             continue

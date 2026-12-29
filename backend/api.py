@@ -370,20 +370,23 @@ def create_app(
                 if isinstance(pob_baseline, dict) and isinstance(result.get("profile"), dict):
                     gaps = result["profile"].get("gaps") or []
                     res_map = {
-                        "uncapped_fire_res": ("Fire", float(pob_baseline.get("fire_res") or 0.0)),
-                        "uncapped_cold_res": ("Cold", float(pob_baseline.get("cold_res") or 0.0)),
-                        "uncapped_lightning_res": ("Lightning", float(pob_baseline.get("lightning_res") or 0.0)),
-                        "uncapped_chaos_res": ("Chaos", float(pob_baseline.get("chaos_res") or 0.0)),
+                        "uncapped_fire_res": ("Fire", float(pob_baseline.get("fire_res") or 0.0), 75.0, "Resistance Uncapped"),
+                        "uncapped_cold_res": ("Cold", float(pob_baseline.get("cold_res") or 0.0), 75.0, "Resistance Uncapped"),
+                        "uncapped_lightning_res": ("Lightning", float(pob_baseline.get("lightning_res") or 0.0), 75.0, "Resistance Uncapped"),
+                        "uncapped_chaos_res": ("Chaos", float(pob_baseline.get("chaos_res") or 0.0), 0.0, "Resistance Uncapped"),
+                        "low_chaos_res": ("Chaos", float(pob_baseline.get("chaos_res") or 0.0), 40.0, "Low Chaos Resistance"),
                     }
                     new_gaps = []
                     for g in gaps:
                         gid = str(g.get("id") or "")
                         if gid in res_map:
-                            lbl, rval = res_map[gid]
-                            target_cap = 0.0 if gid == "uncapped_chaos_res" else 75.0
+                            lbl, rval, target_cap, prefix = res_map[gid]
                             if rval >= target_cap:
                                 continue
-                            g = {**g, "title": f"{lbl} Resistance Uncapped ({rval:.0f}% / {target_cap:.0f}%)"}
+                            if gid == "low_chaos_res":
+                                g = {**g, "title": f"Low Chaos Resistance ({rval:.0f}% / {target_cap:.0f}%+)"}
+                            else:
+                                g = {**g, "title": f"{lbl} {prefix} ({rval:.0f}% / {target_cap:.0f}%)"}
                         new_gaps.append(g)
                     result["profile"]["gaps"] = new_gaps
         def _resolve_gem(gem_name: str) -> dict[str, Any]:

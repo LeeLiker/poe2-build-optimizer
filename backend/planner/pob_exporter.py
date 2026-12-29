@@ -33,11 +33,31 @@ _STARTER_RARE_WEAPON_MAP: dict[str, str] = {
     "quarterstaff": "Dreaming Quarterstaff",
     "spear": "Guardian Spear",
     "dagger": "Crescent Dagger",
+    "dual daggers": "Crescent Dagger",
+    "dagger & parrying shield": "Crescent Dagger",
     "claw": "Talon Claw",
     "flail": "Abyssal Flail",
     "staff": "Chiming Staff",
     "axe": "Massive Greathammer",
+    "talisman": "Maji Talisman",
+    "trap": "Mechanised Trap",
+    "armoured shield": "Molten Shortsword",
+    "any shield": "Molten Shortsword",
+    "buckler": "Molten Shortsword",
+    "targe": "Molten Shortsword",
 }
+
+_TWO_HAND_STARTER_BASES: frozenset[str] = frozenset({
+    "Massive Greathammer",
+    "Balanced Longsword",
+    "Primordial Blade",
+    "Gemini Bow",
+    "Elegant Crossbow",
+    "Dreaming Quarterstaff",
+    "Maji Talisman",
+    "Chiming Staff",
+    "Mechanised Trap",
+})
 
 _SLOT_ICON_MAP: dict[str, str] = {
     "Weapon 1": "/api/pob-assets/icon_weapon.png",
@@ -78,6 +98,8 @@ _BASE_WEAPON_MAP: dict[str, str] = {
     "axe": "Rusted Axe",
     "dagger": "Rusted Dagger",
     "claw": "Plain Claw",
+    "talisman": "Changeling Talisman",
+    "trap": "Heavy Trap",
 }
 
 _SYNERGY_KEYWORDS: list[tuple[str, float]] = [
@@ -268,24 +290,40 @@ def _build_starter_gear_xml(
     is_ev = "evasion" in def_arch and not is_es
 
     reqs_low = " ".join(str(r) for r in weapon_reqs).lower()
+    reqs_list_l = [str(r).strip().lower() for r in weapon_reqs]
     is_bow = "bow" in reqs_low and "crossbow" not in reqs_low
+    is_spear = "spear" in reqs_low
+    skill_name_low = str(main_skill_entry.get("name") or "").lower()
+    is_trap = ("trap" in tags_l or "trap" in skill_name_low) and not weapon_reqs
+    is_buckler_targe = any(r in ("buckler", "targe") for r in reqs_list_l)
+    is_shield_skill = any("shield" in r or r in ("buckler", "targe") for r in reqs_list_l)
+    is_dual_sword = (
+        any("dual swords" in r for r in reqs_list_l)
+        and not any("two hand sword" in r for r in reqs_list_l)
+    )
+    is_dual_dagger_claw = any(
+        k in reqs_low for k in ("dagger", "claw")
+    ) and not is_shield_skill
     is_unarmed_only = bool(weapon_reqs) and all(
         "unarmed" in str(r).lower() for r in weapon_reqs
     )
     # Prefer Two Hand Sword when both Dual Swords & Two Hand Sword are allowed (e.g. Cyclone)
     preferred_req = ""
-    if any("two hand sword" in str(r).lower() for r in weapon_reqs):
+    if is_trap:
+        preferred_req = "trap"
+    elif any("two hand sword" in str(r).lower() for r in weapon_reqs):
         preferred_req = "two hand sword"
     elif weapon_reqs:
         preferred_req = str(weapon_reqs[0]).lower()
-    is_two_handed = any(
+    is_two_handed = is_trap or any(
         k in (preferred_req or reqs_low)
-        for k in ("two hand", "quarterstaff", "crossbow", "staff", "greatclub")
+        for k in ("two hand", "quarterstaff", "crossbow", "staff", "greatclub", "talisman", "trap")
     )
 
     items_parts: list[str] = []
     item_set_slots: list[str] = []
     item_id = 1
+    chosen_w1_base = ""
 
     def _add_slot(slot_name: str, raw_item: str) -> None:
         nonlocal item_id
@@ -307,6 +345,7 @@ def _build_starter_gear_xml(
     if is_unarmed_only:
         item_set_slots.append('<Slot itemId="0" name="Weapon 1"/>')
     elif is_spell:
+        chosen_w1_base = "Dueling Wand"
         lvl_line = (
             f"+3 to Level of all {primary_ele.title()} Spell Skills"
             if primary_ele in ("fire", "cold", "lightning", "chaos")
@@ -314,14 +353,15 @@ def _build_starter_gear_xml(
         )
         _add_slot("Weapon 1", _rare(
             "Starter Spellwand",
-            "Dueling Wand",
+            chosen_w1_base,
             [lvl_line, "75% increased Spell Damage", "18% increased Cast Speed", "+24 to Intelligence"],
             sockets="S",
         ))
     elif is_minion:
+        chosen_w1_base = "Rattling Sceptre"
         _add_slot("Weapon 1", _rare(
             "Starter Minion Sceptre",
-            "Rattling Sceptre",
+            chosen_w1_base,
             ["+3 to Level of all Minion Skills", "55% increased Spirit", "Allies in your Presence deal 45% increased Damage"],
             sockets="S",
         ))
@@ -329,12 +369,19 @@ def _build_starter_gear_xml(
         base_name = _STARTER_RARE_WEAPON_MAP.get(preferred_req, "Gemini Bow" if is_bow else "Massive Greathammer")
         if base_name == "Warbow":
             base_name = "Gemini Bow"
+        chosen_w1_base = base_name
+        is_two_handed = is_two_handed or (chosen_w1_base in _TWO_HAND_STARTER_BASES)
+        w1_sockets = "S" if (is_dual_dagger_claw or is_dual_sword or is_shield_skill or is_spear) else "S S"
         _add_slot("Weapon 1", _rare(
             "Starter Blueprint",
             base_name,
             ["135% increased Physical Damage", "Adds 42 to 78 Physical Damage", "18% increased Attack Speed", "+2.5% to Critical Hit Chance"],
-            sockets="S S",
+            sockets=w1_sockets,
         ))
+
+    # Re-confirm 2H status from chosen base so a 2H weapon NEVER receives a Shield/Off-hand.
+    if chosen_w1_base in _TWO_HAND_STARTER_BASES and not is_bow:
+        is_two_handed = True
 
     # Weapon 2
     if is_unarmed_only:
@@ -359,15 +406,30 @@ def _build_starter_gear_xml(
             "Visceral Quiver",
             ["Adds 18 to 34 Physical Damage to Attacks", "14% increased Attack Speed", "+2 to Level of all Projectile Skills", "+25 to Dexterity", "+28% to Cold Resistance"],
         ))
-    elif not is_two_handed:
+    elif is_two_handed:
+        item_set_slots.append('<Slot itemId="0" name="Weapon 2"/>')
+    elif is_dual_dagger_claw or is_dual_sword:
+        off_base = chosen_w1_base or "Crescent Dagger"
+        _add_slot("Weapon 2", _rare(
+            "Starter Offhand Blade",
+            off_base,
+            ["135% increased Physical Damage", "Adds 36 to 68 Physical Damage", "16% increased Attack Speed", "+2.0% to Critical Hit Chance"],
+            sockets="S",
+        ))
+    elif is_buckler_targe or (is_spear and is_ev):
+        _add_slot("Weapon 2", _rare(
+            "Starter Buckler",
+            "Desert Buckler",
+            ["+75 to maximum Life", "65% increased Evasion Rating", "+22% to all Elemental Resistances", "+25 to Dexterity"],
+            sockets="S",
+        ))
+    else:
         _add_slot("Weapon 2", _rare(
             "Starter Shield",
             "Tawhoan Tower Shield",
             ["+75 to maximum Life", "65% increased Armour", "+22% to all Elemental Resistances", "+25 to Strength"],
             sockets="S",
         ))
-    else:
-        item_set_slots.append('<Slot itemId="0" name="Weapon 2"/>')
 
     # Armour pieces tailored to defense archetype
     def _def_lines() -> list[str]:
@@ -593,7 +655,7 @@ def build_pob2_xml(
         support_gem_xmls.append(f'<Gem {supp_attrs}/>')
 
     main_skill_xml = (
-        '<Skill enabled="true" includeInFullDPS="false" label="" '
+        '<Skill enabled="true" includeInFullDPS="true" label="" '
         'mainActiveSkill="1" mainActiveSkillCalcs="1" set1="true" set2="true" set3="true">'
         + main_gem_xml
         + "".join(support_gem_xmls)
