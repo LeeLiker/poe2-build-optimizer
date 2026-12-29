@@ -21,6 +21,8 @@ EXPECTED_STRATEGY_IDS = {
     "trial_of_sekhemas",
     "expedition_essence",
     "citadel_boss_rush",
+    "conquerors_castle_rush",
+    "city_expedition_grand",
 }
 
 VALID_UNIT_LABELS = {"map", "run"}
@@ -47,11 +49,11 @@ def res(idx):
 
 
 class TestAtlasProfitAllStrategiesAndMetadata:
-    """Test 1: Verify all 7 strategies exist with correct metadata."""
+    """Test 1: Verify all 9 strategies (incl. 1.0 Conquerors & Expedition) exist with correct metadata."""
 
     def test_atlas_profit_all_7_strategies_and_metadata(self, res):
         strategies = res["strategies"]
-        assert len(strategies) == 7, f"Expected 7 strategies, got {len(strategies)}"
+        assert len(strategies) == 9, f"Expected 9 strategies, got {len(strategies)}"
 
         ids = {s["id"] for s in strategies}
         assert ids == EXPECTED_STRATEGY_IDS, (

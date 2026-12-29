@@ -83,12 +83,13 @@ def audit_jewels_flasks_charms(
             return 1200
         if "small radius" in blob:
             return 800
-        if "in radius" in blob or "time-lost" in blob:
+        if "in radius" in blob or "time-lost" in blob or "controlled metamorphosis" in blob or "against the darkness" in blob or "from nothing" in blob or "heroic tragedy" in blob or "undying hate" in blob:
             return 1200
         return 0
 
     jewels: list[dict[str, Any]] = []
     empty_sockets: list[dict[str, Any]] = []
+    resolved_sockets: list[tuple[int, dict[str, Any]]] = []
 
     for nid in sorted(socket_nids):
         # Resolve jewel item
@@ -105,7 +106,38 @@ def audit_jewels_flasks_charms(
         if jewel_item is None:
             empty_sockets.append({"node_id": nid, "name": "Empty Jewel Socket"})
             continue
+        resolved_sockets.append((nid, jewel_item))
 
+    # Batch PoB2 jewel removal evaluation (one IPC round-trip instead of N)
+    jewel_eval_map: dict[str, dict[str, Any]] = {}
+    if (
+        resolved_sockets
+        and engine is not None
+        and getattr(engine, "available", False)
+        and parsed_build.get("raw_xml")
+    ):
+        try:
+            raw_xml = parsed_build["raw_xml"]
+            batch_items = [
+                {
+                    "key": str(nid),
+                    "slot": f"Jewel {nid}",
+                    "raw": "Rarity: NORMAL\nRuby\nImplicits: 0\n",
+                }
+                for nid, _ in resolved_sockets
+            ]
+            batch_res = engine.eval_items(raw_xml, batch_items)
+            if isinstance(batch_res, dict):
+                if isinstance(batch_res.get("results"), dict):
+                    jewel_eval_map = batch_res["results"]
+                elif "dps_pct" in batch_res or "ehp_pct" in batch_res:
+                    # Legacy flat mock compatibility
+                    for nid, _ in resolved_sockets:
+                        jewel_eval_map[str(nid)] = batch_res
+        except Exception:
+            jewel_eval_map = {}
+
+    for nid, jewel_item in resolved_sockets:
         radius: int = _detect_radius(jewel_item)
 
         # Find affected notables for radius jewels
@@ -135,35 +167,21 @@ def audit_jewels_flasks_charms(
                 nearby.sort(key=lambda t: t[0])
                 affected_notables = [name for name, _ in nearby]
 
-        # Engine evaluation for radius jewels
         dps_pct: float = 0.0
         ehp_pct: float = 0.0
+        dps_delta: float = 0.0
+        ehp_delta: float = 0.0
         pob_verified: bool = False
 
-        if (
-            engine is not None
-            and getattr(engine, "available", False)
-            and parsed_build.get("raw_xml")
-        ):
-            try:
-                raw_xml = parsed_build["raw_xml"]
-                result = engine.eval_items(
-                    raw_xml,
-                    [
-                        {
-                            "slot": f"Jewel {nid}",
-                            "raw_text": "Rarity: NORMAL\nRuby\nImplicits: 0",
-                        }
-                    ],
-                )
-                if result is not None and isinstance(result, dict):
-                    removal_dps_pct = float(result.get("dps_pct") or 0)
-                    removal_ehp_pct = float(result.get("ehp_pct") or 0)
-                    dps_pct = -removal_dps_pct
-                    ehp_pct = -removal_ehp_pct
-                    pob_verified = True
-            except Exception:
-                pass
+        ev_entry = jewel_eval_map.get(str(nid))
+        if isinstance(ev_entry, dict) and not ev_entry.get("error"):
+            removal_dps_pct = float(ev_entry.get("dps_pct") or 0.0)
+            removal_ehp_pct = float(ev_entry.get("ehp_pct") or 0.0)
+            dps_pct = round(-removal_dps_pct, 2)
+            ehp_pct = round(-removal_ehp_pct, 2)
+            dps_delta = round(-float(ev_entry.get("dps_delta") or 0.0), 1)
+            ehp_delta = round(-float(ev_entry.get("ehp_delta") or 0.0), 1)
+            pob_verified = True
 
         jewels.append(
             {
@@ -179,6 +197,8 @@ def audit_jewels_flasks_charms(
                 "affected_notables": affected_notables,
                 "dps_pct": dps_pct,
                 "ehp_pct": ehp_pct,
+                "dps_delta": dps_delta,
+                "ehp_delta": ehp_delta,
                 "pob_verified": pob_verified,
             }
         )
@@ -294,6 +314,11 @@ def audit_jewels_flasks_charms(
     missing_essential: list[str] = [
         p for p in ("freeze", "stun") if p not in covered
     ]
+    prot_counts: dict[str, int] = {}
+    for ch in charms:
+        for pr in ch.get("protections") or []:
+            prot_counts[pr] = prot_counts.get(pr, 0) + 1
+    duplicate_protections: list[str] = sorted(p for p, cnt in prot_counts.items() if cnt >= 2)
 
     # ── 5. Warnings & Return ─────────────────────────────────────────
     warnings: list[str] = []
@@ -319,6 +344,12 @@ def audit_jewels_flasks_charms(
     for p in missing_essential:
         warnings.append(f"Missing {p} charm protection.")
 
+    # Duplicate charm protections (e.g., 2x Stone Charm)
+    for p in duplicate_protections:
+        warnings.append(
+            f"Duplicate {p} charm equipped — consider swapping one for Freeze, Bleed, or Chaos protection."
+        )
+
     return {
         "jewels": jewels,
         "empty_sockets": empty_sockets,
@@ -329,6 +360,7 @@ def audit_jewels_flasks_charms(
             "empty_socket_count": len(empty_sockets),
             "covered_charm_protections": covered,
             "missing_charm_protections": missing_essential,
+            "duplicate_charm_protections": duplicate_protections,
             "warnings": warnings,
         },
     }

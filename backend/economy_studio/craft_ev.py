@@ -216,21 +216,22 @@ def estimate_rare_craft_vs_buy(
 
     if tier == "endgame":
         ess_names: tuple[str, ...] = (
+            "Perfect Essence of Battle",
+            "Perfect Essence of Haste",
             "Essence of Horror",
             "Essence of Hysteria",
             "Bloodbound Essence",
-            "Essence of the Breach",
         )
-        ess_fallback: float = 180.0
+        ess_fallback: float = 35.0
     elif tier == "mid":
         ess_names = (
+            "Perfect Essence of Haste",
+            "Perfect Essence of Battle",
+            "Perfect Essence of Enhancement",
             "Essence of the Breach",
             "Greater Essence of Sorcery",
-            "Greater Essence of Electricity",
-            "Greater Essence of the Infinite",
-            "Greater Essence of Flames",
         )
-        ess_fallback = 12.0
+        ess_fallback = 30.0
     else:
         ess_names = (
             "Greater Essence of Sorcery",
@@ -243,21 +244,23 @@ def estimate_rare_craft_vs_buy(
 
     ess_name, ess_ex, ess_icon = _lookup_ex(economy_index, ess_names, ess_fallback)
 
-    # Omen selection per tier
+    # Omen selection per tier (PoE 2 1.0 Crystallisation / Necromancy / Whittling)
     if tier == "endgame":
         omen_names: tuple[str, ...] = (
+            "Omen of Dextral Crystallisation",
+            "Omen of Sinistral Necromancy",
             "Omen of Whittling",
             "Omen of Dextral Erasure",
-            "Omen of Sinistral Erasure",
         )
-        omen_fallback: float = 180.0
+        omen_fallback: float = 106.0
     elif tier == "mid":
         omen_names = (
+            "Omen of Sinistral Crystallisation",
+            "Omen of Dextral Crystallisation",
             "Omen of Dextral Exaltation",
             "Omen of Sinistral Exaltation",
-            "Omen of Greater Exaltation",
         )
-        omen_fallback = 14.0
+        omen_fallback = 63.0
     else:
         omen_names = ()
         omen_fallback = 0.0
@@ -390,16 +393,16 @@ def estimate_rare_craft_vs_buy(
         ]
     elif tier == "mid":
         steps = [
-            f"Start with a high-ilvl {slot} base and seed a priority mod with {ess_name}.",
-            f"Use {chaos_name} up to 4× and {omen_name or 'a crafting omen'} to target open prefix/suffix slots.",
-            "Finish with Exalted Orbs to fill all 6 mods.",
+            f"Start with a high-ilvl {slot} base and roll strong Magic mods before promoting to Rare.",
+            f"Use {omen_name or 'Omen of Sinistral/Dextral Crystallisation'} + {ess_name} to safely replace 1 weak mod on the chosen side (1-Essence limit in PoE 2 1.0).",
+            f"Use up to 4× {chaos_name} and finish open affixes with Exalted Orbs.",
             finish_step,
         ]
     else:
         steps = [
-            f"Start with an exceptional ilvl 81+ {slot} base and apply {ess_name} ×2.",
-            f"Use {omen_name or 'Omen of Whittling'} + {chaos_name} to safely reroll only the weakest affix.",
-            f"Slam Exalted Orbs watching for T1 rolls until target mods ({min(len(target_mods), 6)}) land.",
+            f"Start with an exceptional ilvl 81+ {slot} base (optionally Fracture your best T1 mod first).",
+            f"Apply {omen_name or 'Omen of Dextral Crystallisation'} + {ess_name} to lock the signature mod safely (1-Essence limit), protecting the opposite side.",
+            f"Finish with Well of Souls Desecration (Sinistral/Dextral Necromancy) or {chaos_name}/Exalted Orbs until target mods ({min(len(target_mods), 6)}) land.",
             finish_step,
         ]
 

@@ -345,7 +345,11 @@ def enrich_with_pob_deltas(
     verified_uniques = []
     for i, u in enumerate(uniq_list):
         if _attach(u, uniq_res.get(str(i))):
-            if _pob_gain(u, mode) > 0.1:
+            gain = _pob_gain(u, mode)
+            ehp_pct = float(u.get("ehp_pct") or 0.0)
+            if mode == "balanced" and ehp_pct < -2.0 and gain <= 2.0:
+                continue
+            if gain > 0.1:
                 verified_uniques.append(u)
         else:
             verified_uniques.append(u)

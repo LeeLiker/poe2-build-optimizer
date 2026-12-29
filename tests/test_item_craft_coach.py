@@ -401,7 +401,7 @@ class TestCraftCoachApiEndpoints:
             pytest.skip(f"FastAPI app not available: {e}")
 
     def test_get_samples_endpoint(self, client):
-        """GET /api/studio/item-craft-coach/samples returns 5 items."""
+        """GET /api/studio/item-craft-coach/samples returns 8 items (incl. 1.0 bases)."""
         resp = client.get("/api/studio/item-craft-coach/samples")
         assert resp.status_code == 200
         data = resp.json()
@@ -412,7 +412,7 @@ class TestCraftCoachApiEndpoints:
             samples = data.get("samples", data.get("items", []))
         else:
             samples = []
-        assert len(samples) == 5, f"Expected 5 samples, got {len(samples)}"
+        assert len(samples) == 8, f"Expected 8 samples, got {len(samples)}"
 
     def test_post_craft_coach_endpoint(self, client):
         """POST /api/studio/item-craft-coach returns valid analysis."""

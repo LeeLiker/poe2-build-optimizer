@@ -31,6 +31,9 @@ _SLOT_KEYWORDS: list[tuple[str, str]] = [
     ("foci", "Weapon 2"),
     ("shield", "Weapon 2"),
     ("buckler", "Weapon 2"),
+    ("bucklers", "Weapon 2"),
+    ("targe", "Weapon 2"),
+    ("targes", "Weapon 2"),
     ("quiver", "Weapon 2"),
     ("wand", "Weapon 1"),
     ("quarterstaff", "Weapon 1"),
@@ -40,6 +43,10 @@ _SLOT_KEYWORDS: list[tuple[str, str]] = [
     ("sceptre", "Weapon 1"),
     ("crossbow", "Weapon 1"),
     ("bow", "Weapon 1"),
+    ("talisman", "Weapon 1"),
+    ("talismans", "Weapon 1"),
+    ("trap", "Weapon 1"),
+    ("traps", "Weapon 1"),
     ("mace", "Weapon 1"),
     ("spear", "Weapon 1"),
     ("sword", "Weapon 1"),
@@ -428,9 +435,9 @@ def _infer_archetype(slot: str, base_type: str, archetype: str) -> str:
     bt = base_type.lower()
     if any(k in bt for k in ("sceptre", "rattling", "omen sceptre")):
         return "minion"
-    if any(k in bt for k in ("bow", "quiver", "crossbow", "jacket", "leather", "raiment", "boots")):
+    if any(k in bt for k in ("bow", "quiver", "crossbow", "trap", "buckler", "targe", "jacket", "leather", "raiment", "boots")):
         return "attack_bow"
-    if any(k in bt for k in ("mace", "hammer", "axe", "sword", "spear", "flail", "cuirass", "plate", "greaves", "greathelm")):
+    if any(k in bt for k in ("mace", "hammer", "axe", "sword", "spear", "flail", "talisman", "dagger", "claw", "knife", "shield", "cuirass", "plate", "greaves", "greathelm")):
         return "melee_life"
     if any(k in bt for k in ("wand", "staff", "focus", "robe", "mantle", "vestment", "circlet", "tiara", "sandals")):
         return "spell_es"
@@ -487,55 +494,117 @@ def recommend_target_affixes(
     is_spell = arch in ("spell_es", "minion")
     is_bow = arch == "attack_bow"
 
+    bt_low = (base_type or "").lower()
     if slot == "Weapon 1":
         if is_spell:
             rec_base = "Dueling Wand" if arch == "spell_es" else "Omen Sceptre"
             prefixes = [
                 _target_def("+4/+5 to Level of all Spell Skills", "Largest single multiplier for PoE 2 spells", 81, "Greater Essence of Sorcery", ["level of all", "spell skills"]),
                 _target_def("90%+ increased Spell / Elemental Damage", "Core scaling prefix", 75, "Greater Essence of Sorcery", ["spell damage", "elemental damage", "cold damage", "lightning damage", "fire damage", "chaos damage"]),
-                _target_def("Gain % of Damage as Extra Element", "Multiplicative endgame DPS", 78, "Exalt w/ Sinistral Omen", ["damage as extra"]),
+                _target_def("Gain % of Damage as Extra Element", "Multiplicative endgame DPS", 78, "Omen of Sinistral Necromancy", ["damage as extra"]),
             ]
             suffixes = [
-                _target_def("25%+ increased Cast Speed", "Smooth feel & huge DPS gain", 75, "Greater Essence of Haste", ["cast speed"]),
-                _target_def("Increased Spell Crit Chance / Crit Bonus", "Multiplies endgame crit scaling", 78, "Dextral Exaltation Omen", ["critical hit chance", "critical damage"]),
+                _target_def("25%+ increased Cast Speed", "Smooth feel & huge DPS gain", 75, "Perfect Essence of Haste", ["cast speed"]),
+                _target_def("Increased Spell Crit Chance / Crit Bonus", "Multiplies endgame crit scaling", 78, "Dextral Crystallisation + Essence", ["critical hit chance", "critical damage"]),
                 _target_def("Intelligence / Mana or Resist", "Covers attribute & sustain needs", 68, "Exalted Orb", ["intelligence", "mana", "resistance"]),
             ]
-        else:
-            rec_base = "Dualstring Bow" if is_bow else "Expert Cultist Greathammer"
+        elif any(k in bt_low for k in ("longsword", "primordial blade", "tyrant blade", "two hand sword", "khanda")):
+            rec_base = "Balanced Longsword"
             prefixes = [
-                _target_def("High % increased Physical Damage", "Base weapon DPS multiplier", 78, "Greater Essence of Battle", ["physical damage"]),
-                _target_def("High Flat Physical / Elemental Damage", "Scales every hit directly", 75, "Greater Essence of Electricity", ["adds ", "to physical", "to lightning", "to cold", "to fire"]),
-                _target_def("Hybrid % Phys / Accuracy or Extra Element", "Top-end prefix slot", 80, "Sinistral Exaltation Omen", ["damage as extra", "physical damage", "elemental damage"]),
+                _target_def("High % increased Physical Damage (150%+)", "Core PoE 2 1.0 Two-Hand Sword multiplier", 82, "Perfect Essence of Battle", ["increased physical damage"]),
+                _target_def("High Flat Physical Damage", "Scales Cyclone/Eviscerate base hits directly", 78, "Sinistral Crystallisation + Perfect Essence", ["adds ", "to physical"]),
+                _target_def("Hybrid % Phys / Accuracy (Dictator's)", "Top-end 800+ pDPS prefix", 82, "Omen of Sinistral Necromancy", ["physical damage", "accuracy"]),
             ]
             suffixes = [
-                _target_def("+Level of Projectile / Melee Skills", "Massive skill base damage boost", 81, "Dextral Exaltation Omen", ["level of all", "projectile", "melee"]),
-                _target_def("Increased Attack Speed", "Direct DPS & mobility scaling", 75, "Greater Essence of Haste", ["attack speed"]),
+                _target_def("20%+ increased Attack Speed", "Mandatory smooth spin/strike scaling", 78, "Perfect Essence of Haste", ["attack speed"]),
+                _target_def("+Level of Melee Skills / Crit Chance", "Major Master at Arms DPS spike", 81, "Dextral Crystallisation + Perfect Essence", ["level of all", "melee", "critical"]),
+                _target_def("Critical Damage Bonus / Bleed / Strength", "Endgame finisher suffix", 78, "Omen of Dextral Necromancy", ["critical damage", "bleed", "strength"]),
+            ]
+        elif any(k in bt_low for k in ("dagger", "claw", "knife")):
+            rec_base = "Crescent Dagger"
+            prefixes = [
+                _target_def("High % increased Physical / Chaos Damage", "Core Assassin / Infiltrator scaling prefix", 82, "Perfect Essence of Battle", ["physical damage", "chaos damage"]),
+                _target_def("High Flat Physical / Added Element", "Scales Blade of Night / Viper Strike hits", 78, "Sinistral Crystallisation + Perfect Essence", ["adds ", "damage"]),
+                _target_def("Hybrid % Phys / Accuracy", "Required for 800+ pDPS daggers", 82, "Omen of Sinistral Necromancy", ["physical damage", "accuracy"]),
+            ]
+            suffixes = [
+                _target_def("Increased Attack Speed", "Direct Shadow clear & poison stack speed", 78, "Perfect Essence of Haste", ["attack speed"]),
+                _target_def("Critical Hit Chance / Crit Damage Bonus", "Exploits high base dagger crit (15–17%)", 78, "Dextral Crystallisation + Perfect Essence", ["critical hit chance", "critical damage"]),
+                _target_def("+Level of Melee / Chaos Skills", "Top endgame suffix", 81, "Omen of Dextral Necromancy", ["level of all", "melee", "chaos"]),
+            ]
+        elif "talisman" in bt_low:
+            rec_base = "Maji Talisman"
+            prefixes = [
+                _target_def("High % increased Physical Damage", "Scales Bear/Wolf shapeshift hits", 82, "Perfect Essence of Battle", ["physical damage"]),
+                _target_def("High Flat Physical / Elemental Damage", "Boosts Lunar Assault / Furious Slam", 78, "Sinistral Crystallisation + Perfect Essence", ["adds ", "to physical", "to cold", "to fire"]),
+                _target_def("Hybrid % Phys / Elemental Scaling", "Top shapeshift prefix", 81, "Omen of Sinistral Necromancy", ["physical damage", "elemental damage", "damage as extra"]),
+            ]
+            suffixes = [
+                _target_def("Increased Attack Speed", "Smooth shapeshift pacing", 78, "Perfect Essence of Haste", ["attack speed"]),
+                _target_def("Critical Hit Chance / Crit Bonus", "Talisman high base crit synergy", 78, "Dextral Crystallisation + Perfect Essence", ["critical"]),
+                _target_def("+Level of Attack/Melee Skills or STR/INT", "Covers shapeshift gem scaling", 81, "Omen of Dextral Necromancy", ["level of all", "strength", "intelligence"]),
+            ]
+        elif "trap" in bt_low:
+            rec_base = "Mechanised Trap"
+            prefixes = [
+                _target_def("High % increased Physical / Elemental Damage", "Core Infiltrator trap multiplier", 82, "Perfect Essence of Battle", ["physical damage", "elemental damage", "cold damage", "chaos damage"]),
+                _target_def("High Flat Added Damage", "Direct per-trap detonation scaling", 78, "Sinistral Crystallisation + Perfect Essence", ["adds ", "damage"]),
+                _target_def("Gain % as Extra Element / Impale", "High-end trap burst prefix", 81, "Omen of Sinistral Necromancy", ["damage as extra", "impale"]),
+            ]
+            suffixes = [
+                _target_def("+Level of Trap / Projectile Skills", "Largest trap DPS suffix", 81, "Dextral Crystallisation + Perfect Essence", ["level of all", "trap", "projectile"]),
+                _target_def("Trap Throwing / Attack Speed", "Faster trap bursts & bossing", 78, "Perfect Essence of Haste", ["attack speed", "trap", "cooldown"]),
+                _target_def("Critical Hit Chance / Crit Bonus", "Scales Freezing/Poison Trap hits", 78, "Omen of Dextral Necromancy", ["critical"]),
+            ]
+        else:
+            rec_base = "Gemini Bow" if is_bow else "Massive Greathammer"
+            prefixes = [
+                _target_def("High % increased Physical Damage", "Base weapon DPS multiplier", 78, "Perfect Essence of Battle", ["physical damage"]),
+                _target_def("High Flat Physical / Elemental Damage", "Scales every hit directly", 75, "Sinistral Crystallisation + Perfect Essence", ["adds ", "to physical", "to lightning", "to cold", "to fire"]),
+                _target_def("Hybrid % Phys / Accuracy or Extra Element", "Top-end prefix slot", 80, "Omen of Sinistral Necromancy", ["damage as extra", "physical damage", "elemental damage"]),
+            ]
+            suffixes = [
+                _target_def("+Level of Projectile / Melee Skills", "Massive skill base damage boost", 81, "Dextral Crystallisation + Perfect Essence", ["level of all", "projectile", "melee"]),
+                _target_def("Increased Attack Speed", "Direct DPS & mobility scaling", 75, "Perfect Essence of Haste", ["attack speed"]),
                 _target_def("Critical Hit Chance / Crit Damage Bonus", "High endgame ceiling", 78, "Exalted Orb", ["critical hit chance", "critical damage"]),
             ]
     elif slot == "Weapon 2":
-        rec_base = "Antler Focus" if is_spell else "Expert Feathered Quiver"
-        if is_spell:
+        if any(k in bt_low for k in ("shield", "buckler", "targe")):
+            rec_base = "Desert Buckler" if "buckler" in bt_low else ("Golden Targe" if "targe" in bt_low else "Tawhoan Tower Shield")
             prefixes = [
-                _target_def("+2 to Level of all Spell Skills", "Huge off-hand DPS boost", 78, "Greater Essence of Sorcery", ["level of all", "spell skills"]),
-                _target_def("+Flat Maximum Energy Shield", "Core defensive base", 75, "Greater Essence of Enhancement", ["maximum energy shield"]),
-                _target_def("% increased Spell / Elemental Damage", "Synergizes with main wand", 75, "Sinistral Exaltation Omen", ["spell damage", "elemental damage", "energy shield"]),
+                _target_def("+Flat Maximum Life (100+)", "Core Shield/Knight EHP foundation", 78, "Greater Essence of the Body", ["maximum life"]),
+                _target_def("% increased Armour / Evasion (90%+)", "Scales Shield Charge & Shield Throw damage directly", 81, "Sinistral Crystallisation + Essence", ["increased armour", "increased evasion"]),
+                _target_def("Hybrid Flat Armour / Evasion + Life", "Maximizes local shield defense", 81, "Omen of Sinistral Necromancy", ["to armour", "to evasion", "maximum life"]),
             ]
             suffixes = [
-                _target_def("Cast Speed", "Speeds up clear & bossing", 72, "Greater Essence of Haste", ["cast speed"]),
-                _target_def("Elemental / Chaos Resistance", "Frees suffix space on rings", 68, "Dextral Exaltation Omen", ["resistance"]),
-                _target_def("Critical Chance / Intelligence", "Offense or ES scaling", 72, "Exalted Orb", ["critical", "intelligence"]),
+                _target_def("Increased Block Chance / Guard", "Premier Knight tank suffix", 78, "Dextral Exaltation Omen", ["block"]),
+                _target_def("High Elemental / Chaos Resistance", "Frees ring/amulet suffixes", 75, "Dextral Crystallisation + Essence", ["resistance"]),
+                _target_def("Strength / Dexterity or Life Regen", "Attribute & sustain finish", 72, "Exalted Orb", ["strength", "dexterity", "life"]),
             ]
         else:
-            prefixes = [
-                _target_def("High Flat Elemental / Physical Damage", "Directly boosts bow hits", 75, "Greater Essence of Electricity", ["adds ", "damage"]),
-                _target_def("Damage with Bow Skills", "Strong scaling prefix", 75, "Sinistral Exaltation Omen", ["bow skills", "projectile"]),
-                _target_def("Maximum Life / ES", "Defensive comfort", 70, "Greater Essence of the Body", ["maximum life", "maximum energy shield"]),
-            ]
-            suffixes = [
-                _target_def("+2 to Level of Projectile Skills", "Premier quiver suffix", 81, "Dextral Exaltation Omen", ["level of all", "projectile"]),
-                _target_def("Attack Speed", "DPS multiplier", 72, "Greater Essence of Haste", ["attack speed"]),
-                _target_def("Crit Chance / Crit Bonus", "Top-end damage", 75, "Exalted Orb", ["critical"]),
-            ]
+            rec_base = "Antler Focus" if is_spell else "Visceral Quiver"
+            if is_spell:
+                prefixes = [
+                    _target_def("+2 to Level of all Spell Skills", "Huge off-hand DPS boost", 78, "Greater Essence of Sorcery", ["level of all", "spell skills"]),
+                    _target_def("+Flat Maximum Energy Shield", "Core defensive base", 75, "Greater Essence of Enhancement", ["maximum energy shield"]),
+                    _target_def("% increased Spell / Elemental Damage", "Synergizes with main wand", 75, "Sinistral Exaltation Omen", ["spell damage", "elemental damage", "energy shield"]),
+                ]
+                suffixes = [
+                    _target_def("Cast Speed", "Speeds up clear & bossing", 72, "Perfect Essence of Haste", ["cast speed"]),
+                    _target_def("Elemental / Chaos Resistance", "Frees suffix space on rings", 68, "Dextral Exaltation Omen", ["resistance"]),
+                    _target_def("Critical Chance / Intelligence", "Offense or ES scaling", 72, "Exalted Orb", ["critical", "intelligence"]),
+                ]
+            else:
+                prefixes = [
+                    _target_def("High Flat Elemental / Physical Damage", "Directly boosts bow hits", 75, "Greater Essence of Electricity", ["adds ", "damage"]),
+                    _target_def("Damage with Bow Skills", "Strong scaling prefix", 75, "Sinistral Exaltation Omen", ["bow skills", "projectile"]),
+                    _target_def("Maximum Life / ES", "Defensive comfort", 70, "Greater Essence of the Body", ["maximum life", "maximum energy shield"]),
+                ]
+                suffixes = [
+                    _target_def("+2 to Level of Projectile Skills", "Premier quiver suffix", 81, "Dextral Exaltation Omen", ["level of all", "projectile"]),
+                    _target_def("Attack Speed", "DPS multiplier", 72, "Perfect Essence of Haste", ["attack speed"]),
+                    _target_def("Crit Chance / Crit Bonus", "Top-end damage", 75, "Exalted Orb", ["critical"]),
+                ]
     elif slot == "Boots":
         rec_base = "Sandals" if is_spell else "Sleek Boots" if is_bow else "Greaves"
         prefixes = [
@@ -706,6 +775,63 @@ def get_craft_coach_samples() -> list[dict[str, str]]:
                 "+11% to Fire Resistance\n"
                 "--------\n"
                 "Corrupted\n"
+            ),
+        },
+        {
+            "id": "rare_ilvl82_balanced_longsword",
+            "label": "ilvl 82 2H Sword (Duelist)",
+            "archetype": "melee_life",
+            "item_text": (
+                "Item Class: Two Hand Swords\n"
+                "Rarity: Rare\n"
+                "Vengeance Edge\n"
+                "Balanced Longsword\n"
+                "--------\n"
+                "Quality: +20%\n"
+                "Sockets: S S\n"
+                "--------\n"
+                "Item Level: 82\n"
+                "--------\n"
+                "165% increased Physical Damage\n"
+                "Adds 42 to 81 Physical Damage\n"
+                "+11 to Light Radius\n"
+            ),
+        },
+        {
+            "id": "rare_ilvl82_crescent_dagger",
+            "label": "Fractured ilvl 82 Dagger (Shadow)",
+            "archetype": "melee_life",
+            "item_text": (
+                "Item Class: Daggers\n"
+                "Rarity: Rare\n"
+                "Night Fang\n"
+                "Crescent Dagger\n"
+                "--------\n"
+                "Item Level: 82\n"
+                "--------\n"
+                "158% increased Physical Damage (fractured)\n"
+                "Adds 28 to 52 Physical Damage\n"
+                "22% increased Attack Speed\n"
+                "+38% to Critical Damage Bonus\n"
+                "+14 to Light Radius\n"
+            ),
+        },
+        {
+            "id": "rare_ilvl81_maji_talisman",
+            "label": "ilvl 81 Maji Talisman (Druid)",
+            "archetype": "melee_life",
+            "item_text": (
+                "Item Class: Talismans\n"
+                "Rarity: Rare\n"
+                "Primal Fang\n"
+                "Maji Talisman\n"
+                "--------\n"
+                "Item Level: 81\n"
+                "--------\n"
+                "142% increased Physical Damage\n"
+                "Adds 31 to 58 Physical Damage\n"
+                "+2 to Level of all Melee Skills\n"
+                "+24 to Strength\n"
             ),
         },
     ]
@@ -1213,6 +1339,53 @@ def analyze_item_craft(
                 })
                 snum += 1
 
+            # PoE 2 1.0 Crystallisation + Perfect Essence fix (dramatically cheaper than Whittling!)
+            if dead_count == 1:
+                dead_mod_obj = next((m for m in parsed["analyzed_mods"] if m["quality"] == "dead" and not m["fractured"]), None)
+                if dead_mod_obj is not None:
+                    d_side = dead_mod_obj.get("mod_type")
+                    opp_keepers = sum(
+                        1 for m in parsed["analyzed_mods"]
+                        if m["mod_type"] != d_side and m["quality"] in ("keeper", "useful")
+                    )
+                    if d_side in ("Prefix", "Suffix") and opp_keepers >= 2:
+                        cryst_omen = "Omen of Sinistral Crystallisation" if d_side == "Prefix" else "Omen of Dextral Crystallisation"
+                        cryst_omen_fb = 62.7 if d_side == "Prefix" else 106.2
+                        perf_ess = "Perfect Essence of Battle" if d_side == "Prefix" else "Perfect Essence of Haste"
+                        perf_ess_fb = 35.2 if d_side == "Prefix" else 30.7
+                        cryst_chip = _chip(economy_index, cryst_omen, 1, cryst_omen_fb)
+                        ess_chip = _chip(economy_index, perf_ess, 1, perf_ess_fb)
+                        steps.append({
+                            "step_num": snum,
+                            "phase": "FIX",
+                            "action_title": f"1.0 Deterministic Swap: {cryst_omen} + {perf_ess}",
+                            "currencies": [cryst_chip, ess_chip],
+                            "instruction": (
+                                f"Much cheaper than Whittling (~{cryst_chip['unit_ex'] + ess_chip['unit_ex']:.0f} ex): "
+                                f"activate {cryst_omen} then apply {perf_ess} to replace ONLY a {d_side} "
+                                f"(protects your {opp_keepers} good opposite-side mods; PoE 2 1.0 allows max 1 Essence mod per item)."
+                            ),
+                            "stop_rule": "Respect the 1-Essence limit — do not apply a second Essence afterwards.",
+                        })
+                        snum += 1
+
+            # Well of Souls Desecration note on ilvl 81+ open-slot endgame items
+            if ilvl >= 81 and (open_p > 0 or open_s > 0) and slot in ("Weapon 1", "Weapon 2", "Amulet", "Ring 1"):
+                necro_omen = "Omen of Sinistral Necromancy" if open_p > 0 else "Omen of Dextral Necromancy"
+                necro_fb = 111.8 if open_p > 0 else 99.8
+                steps.append({
+                    "step_num": snum,
+                    "phase": "NEXT",
+                    "action_title": f"Well of Souls Desecration ({necro_omen})",
+                    "currencies": [_chip(economy_index, necro_omen, 1, necro_fb)],
+                    "instruction": (
+                        f"Optional endgame 1.0 step: activate {necro_omen} before unveiling at the Well of Souls "
+                        f"to guarantee a targeted {'Prefix' if open_p > 0 else 'Suffix'} desecrated modifier."
+                    ),
+                    "stop_rule": "Pair with Omen of Abyssal Echoes only on high-value (10+ div) fractured bases.",
+                })
+                snum += 1
+
             # Check if there is 1 dead lowest-ilvl mod suitable for optional Whittling FIX
             if dead_count == 1 and whittling_mod and whittling_mod["quality"] == "dead":
                 whittle_chip = _chip(economy_index, "Omen of Whittling", 1, 1809.3)
@@ -1248,6 +1421,13 @@ def analyze_item_craft(
     est_val_ex = round(est_val_ex, 2)
     profitable = est_val_ex > est_cost_ex * 1.15 and verdict not in ("CORRUPTED — CANNOT CRAFT", "DO NOT CRAFT — BUY INSTEAD")
 
+    # Informative PoE 2 1.0 special base & modifier notes (Verisium / Bloodmarked)
+    bt_low_note = str(parsed.get("base_type") or "").lower()
+    if "runeforged" in bt_low_note or "runemastered" in bt_low_note:
+        warnings.append("Verisium Runeforged/Runemastered base detected — preserves enhanced socket/implicit properties.")
+    if "of blood" in item_text.lower() or "bloodmarked" in item_text.lower() or "surpassing chance" in item_text.lower():
+        warnings.append("Bloodmarked Conquerors modifier detected — high-value 1.0 league affix; protect with directional Omens.")
+
     # Phase 1 v2 enrichments: real pool odds, advanced options, step diff, Trade2 link, funding bridge
     from backend.economy_studio.craft_simulator import (
         compute_advanced_options,
@@ -1265,6 +1445,11 @@ def analyze_item_craft(
             "Omen of Greater Exaltation",
             "Omen of Sinistral Exaltation",
             "Omen of Dextral Exaltation",
+            "Omen of Sinistral Crystallisation",
+            "Omen of Dextral Crystallisation",
+            "Omen of Sinistral Necromancy",
+            "Omen of Dextral Necromancy",
+            "Omen of Abyssal Echoes",
         }
         adapted_steps: list[dict[str, Any]] = []
         changed_quick = False

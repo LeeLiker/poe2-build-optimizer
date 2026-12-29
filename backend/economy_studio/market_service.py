@@ -1305,6 +1305,170 @@ def scan_profitable_crafts(
             cycle_sec=12.0,
         )
 
+    # =======================================================================
+    # GROUP E — PoE 2 1.0 (Conquerors of Wraeclast) Meta Crafting Recipes
+    # =======================================================================
+    sin_cryst = _cp("Omen of Sinistral Crystallisation", 62.7)
+    dex_cryst = _cp("Omen of Dextral Crystallisation", 106.2)
+    sin_necro = _cp("Omen of Sinistral Necromancy", 111.8)
+    dex_necro = _cp("Omen of Dextral Necromancy", 99.8)
+    abyss_echo = _cp("Omen of Abyssal Echoes", 830.4)
+    perf_battle = _cp("Perfect Essence of Battle", 35.2)
+    perf_haste = _cp("Perfect Essence of Haste", 30.7)
+    fract_orb = _cp("Fracturing Orb", 1120.2)
+
+    if sin_cryst > 0 and perf_battle > 0:
+        cryst_cost = sin_cryst + perf_battle + 120.0
+        _append_route(
+            route_id="omen_crystallisation_perfect_essence",
+            name="1.0 Perfect Essence + Crystallisation Swap",
+            category="Omens",
+            risk_level="Medium",
+            inputs=[
+                {"name": "ilvl 81+ 3-Good Base", "qty": 1, "price_ex": 120.0, "icon": _icon_of("Exalted Orb")},
+                {"name": "Omen of Sinistral Crystallisation", "qty": 1, "price_ex": sin_cryst, "icon": _icon_of("Omen of Sinistral Crystallisation")},
+                {"name": "Perfect Essence of Battle", "qty": 1, "price_ex": perf_battle, "icon": _icon_of("Perfect Essence of Battle")},
+            ],
+            outcomes=[
+                {"name": "Clean High-Tier Hit (3–4 div)", "prob": 0.25, "value_ex": round(ex_per_div * 3.0, 2), "icon": _icon_of("Divine Orb")},
+                {"name": "Solid Mid Flip (1.1 div)", "prob": 0.40, "value_ex": round(ex_per_div * 1.1, 2), "icon": _icon_of("Divine Orb")},
+                {"name": "Recovery / Recraft (0.25 div)", "prob": 0.35, "value_ex": round(ex_per_div * 0.25, 2), "icon": _icon_of("Chaos Orb")},
+            ],
+            steps=[
+                "Buy a cheap ilvl 81+ rare with 2–3 strong suffixes/prefixes and 1 dead mod on the opposite side.",
+                "Activate Omen of Sinistral (Prefix) or Dextral (Suffix) Crystallisation.",
+                "Apply Perfect Essence of Battle/Haste (max 1 Essence mod per item in 1.0) to replace safely.",
+            ],
+            math_note=(
+                f"Live 1.0 Crystallisation cost ({cryst_cost:,.0f} ex) vs conservative trade flip estimate "
+                "(25% high / 40% mid / 35% recover)."
+            ),
+            verification_tier="estimate",
+            data_source="poe.ninja live + Mobalytics 1.0 Omen/Essence guide",
+            expected_attempts=1.0,
+            cycle_sec=45.0,
+        )
+
+    if dex_necro > 0 and sin_necro > 0:
+        _append_route(
+            route_id="well_of_souls_desecration_craft",
+            name="1.0 Well of Souls Desecration (Necromancy + Echoes)",
+            category="Omens",
+            risk_level="High",
+            inputs=[
+                {"name": "Open-Slot ilvl 82 Rare", "qty": 1, "price_ex": round(ex_per_div * 2.0, 2), "icon": _icon_of("Exalted Orb")},
+                {"name": "Omen of Dextral Necromancy", "qty": 1, "price_ex": dex_necro, "icon": _icon_of("Omen of Dextral Necromancy")},
+                {"name": "Omen of Abyssal Echoes", "qty": 1, "price_ex": abyss_echo, "icon": _icon_of("Omen of Abyssal Echoes")},
+            ],
+            outcomes=[
+                {"name": "Premium Unveiled Hit (14 div)", "prob": 0.20, "value_ex": round(ex_per_div * 14.0, 2), "icon": _icon_of("Divine Orb")},
+                {"name": "Solid Upgrade (6.5 div)", "prob": 0.40, "value_ex": round(ex_per_div * 6.5, 2), "icon": _icon_of("Divine Orb")},
+                {"name": "Brick / Recover (1.5 div)", "prob": 0.40, "value_ex": round(ex_per_div * 1.5, 2), "icon": _icon_of("Chaos Orb")},
+            ],
+            steps=[
+                "Start with a 4–5 mod ilvl 82 weapon/ring with one open Suffix (or Prefix for Sinistral).",
+                "Activate Omen of Dextral/Sinistral Necromancy + Omen of Abyssal Echoes before unveiling at Well of Souls.",
+                "Reroll weak unveils once with Abyssal Echoes and list the finished 6-mod item.",
+            ],
+            math_note="Live 1.0 Desecration Omen + Abyssal Echoes cost vs conservative trade unveil exit tiers.",
+            verification_tier="estimate",
+            data_source="poe.ninja live + 1.0 Well of Souls crafting guides",
+            expected_attempts=1.0,
+            cycle_sec=90.0,
+        )
+
+    if fract_orb > 0 and perf_battle > 0 and dex_cryst > 0:
+        _append_route(
+            route_id="meta_2h_sword_craft",
+            name="1.0 Two-Hand Sword Profit Craft (Balanced Longsword)",
+            category="MetaWeapons",
+            risk_level="High",
+            inputs=[
+                {"name": "ilvl 82 Balanced Longsword", "qty": 1, "price_ex": round(ex_per_div * 1.5, 2), "icon": _icon_of("Exalted Orb")},
+                {"name": "Fracturing Orb", "qty": 1, "price_ex": fract_orb, "icon": _icon_of("Fracturing Orb")},
+                {"name": "Perfect Essence of Battle", "qty": 1, "price_ex": perf_battle, "icon": _icon_of("Perfect Essence of Battle")},
+                {"name": "Omen of Dextral Crystallisation", "qty": 1, "price_ex": dex_cryst, "icon": _icon_of("Omen of Dextral Crystallisation")},
+                {"name": "Perfect Essence of Haste", "qty": 1, "price_ex": perf_haste, "icon": _icon_of("Perfect Essence of Haste")},
+                {"name": "Omen of Dextral Necromancy", "qty": 1, "price_ex": dex_necro, "icon": _icon_of("Omen of Dextral Necromancy")},
+            ],
+            outcomes=[
+                {"name": "800+ pDPS 2H Sword (22 div)", "prob": 0.18, "value_ex": round(ex_per_div * 22.0, 2), "icon": _icon_of("Divine Orb")},
+                {"name": "Playable 650 pDPS Sword (9.5 div)", "prob": 0.42, "value_ex": round(ex_per_div * 9.5, 2), "icon": _icon_of("Divine Orb")},
+                {"name": "Miss Fracture / Recover (1.5 div)", "prob": 0.40, "value_ex": round(ex_per_div * 1.5, 2), "icon": _icon_of("Chaos Orb")},
+            ],
+            steps=[
+                "Fracture a T1 % Phys or Flat Phys ilvl 82 Balanced Longsword (Master at Arms #1 meta weapon).",
+                "Roll complementary Phys prefix, then use Dextral Crystallisation + Perfect Essence of Haste for Attack Speed.",
+                "Finish open suffix with Omen of Dextral Necromancy at the Well of Souls (note 1-Essence limit).",
+            ],
+            math_note="Live PoE 2 1.0 Two-Hand Sword crafting chain (EODGamer / poe.ninja #1 ladder meta).",
+            verification_tier="estimate",
+            data_source="poe.ninja live + 1.0 Two-Hand Sword crafting guide",
+            expected_attempts=1.0,
+            cycle_sec=120.0,
+        )
+
+    if fract_orb > 0 and perf_battle > 0 and dex_cryst > 0:
+        _append_route(
+            route_id="meta_dagger_phys_craft",
+            name="1.0 High-Phys Dagger Profit Craft (Crescent Dagger)",
+            category="MetaWeapons",
+            risk_level="High",
+            inputs=[
+                {"name": "ilvl 82 Crescent Dagger", "qty": 1, "price_ex": round(ex_per_div * 1.0, 2), "icon": _icon_of("Exalted Orb")},
+                {"name": "Fracturing Orb", "qty": 1, "price_ex": fract_orb, "icon": _icon_of("Fracturing Orb")},
+                {"name": "Perfect Essence of Battle", "qty": 1, "price_ex": perf_battle, "icon": _icon_of("Perfect Essence of Battle")},
+                {"name": "Omen of Dextral Crystallisation", "qty": 1, "price_ex": dex_cryst, "icon": _icon_of("Omen of Dextral Crystallisation")},
+                {"name": "Omen of Dextral Necromancy", "qty": 1, "price_ex": dex_necro, "icon": _icon_of("Omen of Dextral Necromancy")},
+            ],
+            outcomes=[
+                {"name": "High-pDPS Shadow Dagger (18 div)", "prob": 0.20, "value_ex": round(ex_per_div * 18.0, 2), "icon": _icon_of("Divine Orb")},
+                {"name": "Mid Crit/AS Dagger (8.0 div)", "prob": 0.40, "value_ex": round(ex_per_div * 8.0, 2), "icon": _icon_of("Divine Orb")},
+                {"name": "Miss Fracture / Recover (1.2 div)", "prob": 0.40, "value_ex": round(ex_per_div * 1.2, 2), "icon": _icon_of("Chaos Orb")},
+            ],
+            steps=[
+                "Start on ilvl 82 Crescent Dagger (high base crit) and Fracture T1 % Phys or Flat Phys.",
+                "Lock second phys prefix via Chaos/Essence, then swap dead suffix with Dextral Crystallisation.",
+                "Finish with Omen of Dextral Necromancy targeting Attack Speed / Crit / +Melee Levels.",
+            ],
+            math_note="Live PoE 2 1.0 Shadow Assassin / Infiltrator Dagger crafting route (Diztoh guide).",
+            verification_tier="estimate",
+            data_source="poe.ninja live + 1.0 Dagger crafting guide",
+            expected_attempts=1.0,
+            cycle_sec=110.0,
+        )
+
+    if perf_battle > 0 and dex_cryst > 0 and perf_haste > 0:
+        sin_exalt = _cp("Omen of Sinistral Exaltation", 23.1)
+        _append_route(
+            route_id="meta_talisman_shapeshift_craft",
+            name="1.0 Talisman Shapeshift Craft (Maji Talisman)",
+            category="MetaWeapons",
+            risk_level="Medium",
+            inputs=[
+                {"name": "ilvl 81+ Maji Talisman", "qty": 1, "price_ex": round(ex_per_div * 0.5, 2), "icon": _icon_of("Exalted Orb")},
+                {"name": "Perfect Essence of Battle", "qty": 1, "price_ex": perf_battle, "icon": _icon_of("Perfect Essence of Battle")},
+                {"name": "Omen of Sinistral Exaltation", "qty": 1, "price_ex": sin_exalt, "icon": _icon_of("Omen of Sinistral Exaltation")},
+                {"name": "Omen of Dextral Crystallisation", "qty": 1, "price_ex": dex_cryst, "icon": _icon_of("Omen of Dextral Crystallisation")},
+                {"name": "Perfect Essence of Haste", "qty": 1, "price_ex": perf_haste, "icon": _icon_of("Perfect Essence of Haste")},
+            ],
+            outcomes=[
+                {"name": "Endgame Shapeshift Talisman (6.5 div)", "prob": 0.22, "value_ex": round(ex_per_div * 6.5, 2), "icon": _icon_of("Divine Orb")},
+                {"name": "Mid Druid Talisman (2.2 div)", "prob": 0.43, "value_ex": round(ex_per_div * 2.2, 2), "icon": _icon_of("Divine Orb")},
+                {"name": "Miss / Recover (0.4 div)", "prob": 0.35, "value_ex": round(ex_per_div * 0.4, 2), "icon": _icon_of("Chaos Orb")},
+            ],
+            steps=[
+                "Start on ilvl 81+ Maji Talisman (Druid Bear/Wolf shapeshift weapon).",
+                "Build Phys prefixes with Perfect Essence of Battle (or Sinistral Exaltation for open prefix).",
+                "Protect prefixes via Dextral Crystallisation when replacing a dead suffix with Attack Speed/Crit.",
+            ],
+            math_note="Live PoE 2 1.0 Druid Talisman low-to-mid budget crafting route.",
+            verification_tier="estimate",
+            data_source="poe.ninja live + 1.0 Talisman crafting guide",
+            expected_attempts=1.0,
+            cycle_sec=75.0,
+        )
+
     # --- Custom User Recipes (re-priced live against currency_prices) ---
     for crecipe in custom_recipes or []:
         if not isinstance(crecipe, dict):
@@ -1474,6 +1638,18 @@ def compute_atlas_profit(
     chaos_ex, chaos_icon = _cp("Chaos Orb", 15.68)
     exalted_ex, exalted_icon = _cp("Exalted Orb", 1.0)
 
+    # PoE 2 1.0 Conquerors of Wraeclast live drop lookups
+    breach_rift_ex, breach_rift_icon = _cp("Breachlord's Rift", 947.4)
+    refined_necro_cat_ex, refined_necro_cat_icon = _cp("Refined Necrotic Catalyst", 709.7)
+    sim_splinter_ex, sim_splinter_icon = _cp("Simulacrum Splinter", 11.1)
+    abyss_echo_ex, abyss_echo_icon = _cp("Omen of Abyssal Echoes", 830.4)
+    sin_erasure_ex, sin_erasure_icon = _cp("Omen of Sinistral Erasure", 2560.6)
+    dex_cryst_ex, dex_cryst_icon = _cp("Omen of Dextral Crystallisation", 106.2)
+    omen_hunt_ex, omen_hunt_icon = _cp("Omen of the Hunt", 8131.7)
+    perf_battle_ex, perf_battle_icon = _cp("Perfect Essence of Battle", 35.2)
+    perf_haste_ex, perf_haste_icon = _cp("Perfect Essence of Haste", 30.7)
+    pale_sovereign_ex, pale_sovereign_icon = _up("Pale Sovereign's Demand", 2200.0)
+
     def _build_strategy(
         strategy_id: str,
         name: str,
@@ -1587,6 +1763,16 @@ def compute_atlas_profit(
                 ["Boss Turbo Speed + Crit", "Minus Max Elemental Res", "No Recovery Rate"],
                 {"target_tab": "crafts", "label": "Avoid -EV Gem Vaaling", "detail": "Sell Uncut Lv20 gems raw unless Craft Scanner shows profitable Lv21 spread."},
             ),
+            "conquerors_castle_rush": (
+                ["Warlord Treasury Bonus (+100% IIR)", "Castle Reinforcement Speed", "Commander Operations (+Drops)", "Sevira Boss Encounter Pathing"],
+                ["Minus Max Elemental Res", "No Recovery Rate", "Extra Chaos Damage as Crit"],
+                {"target_tab": "crafts", "label": "Invest Farmed Fractures", "detail": "Feed Fracturing Orbs into 1.0 Two-Hand Sword or Dagger crafts in Craft Scanner."},
+            ),
+            "city_expedition_grand": (
+                ["Grand Remnants (+Multiplier stacking)", "City Biome Tablet Density", "Explosive Radius & Chain", "Verisium / Logbook Sustain"],
+                ["Immune to Primary Damage Type", "Monsters Culling / Overwhelm Phys", "Massive Block / Armour"],
+                {"target_tab": "coach", "label": "Crystallisation Essence Craft", "detail": "Use farmed Perfect Essences + Abyssal Echoes inside Item Craft Coach."},
+            ),
         }
         tree_order, avoid_mods, craft_syn = _ATLAS_META.get(
             strategy_id,
@@ -1663,7 +1849,9 @@ def compute_atlas_profit(
             ],
             drop_items=[
                 ("Breach Splinter", 45.0 * drop_mult, breach_splinter_ex, breach_splinter_icon, "~1 Breachstone per 6-7 maps"),
+                ("Breachlord's Rift", 0.04 * drop_mult, breach_rift_ex, breach_rift_icon, "1.0 high-tier Breach drop"),
                 ("Reaver Catalyst", 0.35 * drop_mult, reaver_cat_ex, reaver_cat_icon, "High-demand melee catalyst"),
+                ("Refined Necrotic Catalyst", 0.08 * drop_mult, refined_necro_cat_ex, refined_necro_cat_icon, "1.0 chase catalyst"),
                 ("Sibilant Catalyst", 0.45 * drop_mult, sibilant_cat_ex, sibilant_cat_icon, "Common caster catalyst"),
                 ("Divine Orb", 0.09 * drop_mult, divine_ex, divine_icon, "Raw drop from rare pack density"),
                 ("Chaos Orb", 1.8 * drop_mult, chaos_ex, chaos_icon, "Baseline map currency"),
@@ -1689,6 +1877,7 @@ def compute_atlas_profit(
                 ("Waystone Rolling Currency", 8.0 * cost_mult, exalted_ex, exalted_icon, "Roll rarity & rare monsters"),
             ],
             drop_items=[
+                ("Simulacrum Splinter", 16.0 * drop_mult, sim_splinter_ex, sim_splinter_icon, "~1 Simulacrum per 18 maps (1.0 live)"),
                 ("Concentrated Liquid Isolation", 0.06 * drop_mult, conc_isolation_ex, conc_isolation_icon, "~1 per 16 maps"),
                 ("Concentrated Liquid Suffering", 0.14 * drop_mult, conc_suffering_ex, conc_suffering_icon, "~1 per 7 maps"),
                 ("Concentrated Liquid Fear", 0.35 * drop_mult, conc_fear_ex, conc_fear_icon, "Frequent mid-high tier"),
@@ -1717,7 +1906,9 @@ def compute_atlas_profit(
             ],
             drop_items=[
                 ("Omen of Whittling", 0.015 * drop_mult, omen_whittling_ex, omen_whittling_icon, "~1.5 per 100 maps"),
+                ("Omen of Sinistral Erasure", 0.012 * drop_mult, sin_erasure_ex, sin_erasure_icon, "1.0 high-demand prefix erasure"),
                 ("Omen of Light", 0.008 * drop_mult, omen_light_ex, omen_light_icon, "~0.8 per 100 maps"),
+                ("Omen of Dextral Crystallisation", 0.12 * drop_mult, dex_cryst_ex, dex_cryst_icon, "Steady 1.0 Essence-swap omen"),
                 ("Omen of Chaotic Rarity", 0.004 * drop_mult, omen_chaotic_ex, omen_chaotic_icon, "Jackpot (~0.4 per 100 maps)"),
                 ("Bloodbound Essence", 0.40 * drop_mult, bloodbound_ex, bloodbound_icon, "Mid-value altar reward"),
                 ("Chaos Orb", 1.4 * drop_mult, chaos_ex, chaos_icon, "Common altar currency"),
@@ -1833,6 +2024,61 @@ def compute_atlas_profit(
                 "Sell Uncut Lv20 gems raw — Vaaling below ~11 div Lv21 price is negative EV.",
             ],
             sample_note="Calibrated to boss-rush pace (~75% of standard map clear speed).",
+        ),
+        # 8. Conquerors Castle Rushing & Warlord Farm (PoE 2 1.0 league mechanic)
+        _build_strategy(
+            strategy_id="conquerors_castle_rush",
+            name="Conquerors Castle Rushing & Warlords",
+            focus="1.0 Warlords & Sovereign Jewels",
+            icon=pale_sovereign_icon or omen_hunt_icon,
+            difficulty="Hard",
+            variance_level="Medium",
+            unit_label="map",
+            runs_per_hour=maps_per_hour * 0.90,
+            cost_items=[
+                ("Waystone + Castle Rush Setup", 2.0 * cost_mult, chaos_ex, chaos_icon, f"{tier_label} Conqueror rushing cost"),
+                ("Rolling / Rarity Prep", 8.0 * cost_mult, exalted_ex, exalted_icon, "Aim for ~100% Item Rarity gear"),
+            ],
+            drop_items=[
+                ("Pale Sovereign's Demand", 0.035 * drop_mult, pale_sovereign_ex, pale_sovereign_icon, "Sevira pinnacle chase jewel"),
+                ("Omen of the Hunt", 0.015 * drop_mult, omen_hunt_ex, omen_hunt_icon, "High-value 1.0 league Omen"),
+                ("Fracturing Orb", 0.05 * drop_mult, fracturing_ex, fracturing_icon, "Castle treasury currency"),
+                ("Divine Orb", 0.22 * drop_mult, divine_ex, divine_icon, "Warlord & treasury raw drops"),
+                ("Chaos Orb", 2.2 * drop_mult, chaos_ex, chaos_icon, "Steady currency return"),
+            ],
+            tips=[
+                "Rush enemy castles quickly to farm Warlord treasury rooms and Sevira encounters.",
+                "Stack ~100% Increased Item Rarity on gear to scale treasury drop tables (Maxroll 1.0 guide).",
+            ],
+            sample_note="PoE 2 1.0 Conquerors league mechanic estimate (Maxroll & community 30+ div/hr benchmarks).",
+        ),
+        # 9. City Expedition & Grand Remnants (PoE 2 1.0 S-tier farm)
+        _build_strategy(
+            strategy_id="city_expedition_grand",
+            name="City Expedition & Grand Remnants",
+            focus="Perfect Essences & Echoes",
+            icon=abyss_echo_icon or perf_battle_icon,
+            difficulty="Hard",
+            variance_level="Medium",
+            unit_label="map",
+            runs_per_hour=maps_per_hour * 0.85,
+            cost_items=[
+                ("Expedition Tablets (City Biome)", 3.2 * cost_mult, chaos_ex, chaos_icon, f"{tier_label} City remnant setup"),
+                ("Waystone Rolling Currency", 10.0 * cost_mult, exalted_ex, exalted_icon, "High pack-size & rarity rolls"),
+            ],
+            drop_items=[
+                ("Omen of Abyssal Echoes", 0.09 * drop_mult, abyss_echo_ex, abyss_echo_icon, "1.0 Well of Souls unveil omen"),
+                ("Perfect Essence of Battle", 0.55 * drop_mult, perf_battle_ex, perf_battle_icon, "Top weapon crafting essence"),
+                ("Perfect Essence of Haste", 0.45 * drop_mult, perf_haste_ex, perf_haste_icon, "High-liquidity speed essence"),
+                ("Fracturing Orb", 0.04 * drop_mult, fracturing_ex, fracturing_icon, "Grand remnant bonus drop"),
+                ("Divine Orb", 0.25 * drop_mult, divine_ex, divine_icon, "City remnant chest multiplier"),
+                ("Chaos Orb", 3.0 * drop_mult, chaos_ex, chaos_icon, "Steady currency baseline"),
+            ],
+            tips=[
+                "Run City-biome maps and sequence multiplier remnants first for peak chest EV.",
+                "Feed dropped Perfect Essences & Omen of Abyssal Echoes into Craft Scanner weapon routes.",
+            ],
+            sample_note="PoE 2 1.0 S-tier Expedition benchmark calibrated to live poe.ninja prices.",
         ),
     ]
 

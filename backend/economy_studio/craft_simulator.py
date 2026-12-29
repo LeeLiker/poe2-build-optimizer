@@ -344,10 +344,46 @@ def compute_advanced_options(parsed: dict[str, Any], economy_index: Any) -> dict
             "note": f"Rerolls lowest-ilvl mod ('{lowest.get('text')}') directly in-place.",
         })
 
+    # PoE 2 1.0 deterministic swaps: Crystallisation + Perfect Essence & Well of Souls Desecration
+    sin_cryst_ex = _price_ex(economy_index, "Omen of Sinistral Crystallisation", 62.7)
+    dex_cryst_ex = _price_ex(economy_index, "Omen of Dextral Crystallisation", 106.2)
+    perf_ess_battle_ex = _price_ex(economy_index, "Perfect Essence of Battle", 35.2)
+    perf_ess_haste_ex = _price_ex(economy_index, "Perfect Essence of Haste", 30.7)
+    sin_necro_ex = _price_ex(economy_index, "Omen of Sinistral Necromancy", 111.8)
+    dex_necro_ex = _price_ex(economy_index, "Omen of Dextral Necromancy", 99.8)
+    abyss_echo_ex = _price_ex(economy_index, "Omen of Abyssal Echoes", 830.4)
+
+    cryst_prefix_ex = round(sin_cryst_ex + perf_ess_battle_ex, 2)
+    cryst_suffix_ex = round(dex_cryst_ex + perf_ess_haste_ex, 2)
+    crystallisation_option: dict[str, Any] = {
+        "available": (rarity == "Rare" and not corrupted and len(non_frac_mods) >= 1),
+        "prefix_swap_name": "Omen of Sinistral Crystallisation + Perfect Essence",
+        "prefix_swap_cost_ex": cryst_prefix_ex,
+        "prefix_swap_cost_div": round(cryst_prefix_ex / epd, 2) if epd > 0 else 0.0,
+        "suffix_swap_name": "Omen of Dextral Crystallisation + Perfect Essence",
+        "suffix_swap_cost_ex": cryst_suffix_ex,
+        "suffix_swap_cost_div": round(cryst_suffix_ex / epd, 2) if epd > 0 else 0.0,
+        "cheaper_than_whittling": min(cryst_prefix_ex, cryst_suffix_ex) < whittle_ex,
+        "note": "PoE 2 1.0 limit: max 1 Essence mod per item. Locks replacement strictly to Prefix or Suffix.",
+    }
+    desecration_cost_ex = round(min(sin_necro_ex, dex_necro_ex), 2)
+    desecration_with_echo_ex = round(desecration_cost_ex + abyss_echo_ex, 2)
+    desecration_option: dict[str, Any] = {
+        "available": (rarity == "Rare" and not corrupted and len(mods) < 6),
+        "sinistral_cost_ex": round(sin_necro_ex, 2),
+        "dextral_cost_ex": round(dex_necro_ex, 2),
+        "abyssal_echoes_cost_ex": round(abyss_echo_ex, 2),
+        "total_cost_div": round(desecration_cost_ex / epd, 2) if epd > 0 else 0.0,
+        "with_echo_cost_div": round(desecration_with_echo_ex / epd, 2) if epd > 0 else 0.0,
+        "note": "Well of Souls Desecration: targets Prefix (Sinistral) or Suffix (Dextral) mod; pair with Omen of Abyssal Echoes to reroll unveil.",
+    }
+
     return {
         "fracture_ev": fracture_ev,
         "annul_options": annul_options,
         "whittling_cost_ex": round(whittle_ex, 2),
+        "crystallisation_option": crystallisation_option,
+        "desecration_option": desecration_option,
     }
 
 
