@@ -1083,7 +1083,7 @@ def _suggest_secondary_supports(
         elif "archmage" in low:
             picks = ("Clarity I", "Vitality I")
         elif "herald" in low:
-            picks = ("Magnified Area II", "Elemental Focus", "Lightning Infusion")
+            picks = ("Magnified Area II", "Elemental Focus", "Longshot I")
         elif "persistent" in tags or "buff" in tags or "aura" in tags:
             picks = ("Clarity I", "Precision I", "Vitality I")
         else:
@@ -1184,7 +1184,42 @@ def _get_slot_blueprint_mods(
                 _m("+Spirit", "+# to Spirit", 2.0),
             ])
         reqs_low = " ".join(weapon_reqs or []).lower()
-        base = "bow" if "bow" in reqs_low else ("crossbow" if "crossbow" in reqs_low else ("quarterstaff" if "quarterstaff" in reqs_low else ("spear" if "spear" in reqs_low else "mace")))
+        mechs_low = {str(m).lower() for m in (dna.get("mechanics") or [])}
+        tags_low = {str(t).lower() for t in (dna.get("main_tags") or [])}
+        is_trap = ("trap" in mechs_low or "trap" in tags_low or "hazard" in tags_low or "trap" in str(dna.get("main_skill_name") or "").lower()) and not reqs_low
+        if is_trap:
+            return ("dagger", [
+                _m("+Level of Attack Skills", "# to Level of all Attack Skills", 3.0),
+                _m("% increased Attack Speed", "#% increased Attack Speed", 1.8),
+                _m("+% Critical Hit Chance", "+#% to Critical Hit Chance", 1.8),
+                _m("% increased Elemental Damage", "#% increased Elemental Damage with Attacks", 1.6),
+            ])
+        if "crossbow" in reqs_low:
+            base = "crossbow"
+        elif "bow" in reqs_low:
+            base = "bow"
+        elif "quarterstaff" in reqs_low:
+            base = "quarterstaff"
+        elif "spear" in reqs_low:
+            base = "spear"
+        elif "dagger" in reqs_low:
+            base = "dagger"
+        elif "claw" in reqs_low:
+            base = "claw"
+        elif "talisman" in reqs_low:
+            base = "talisman"
+        elif "sword" in reqs_low:
+            base = "sword"
+        elif "axe" in reqs_low:
+            base = "axe"
+        elif "flail" in reqs_low:
+            base = "flail"
+        elif "unarmed" in reqs_low:
+            base = "unarmed"
+        elif any(k in reqs_low for k in ("armoured shield", "buckler", "targe")) and not any(k in reqs_low for k in ("mace", "sword", "spear", "axe")):
+            base = "one hand mace"
+        else:
+            base = "mace"
         return (base, [
             _m("% increased Physical Damage", "#% increased Physical Damage", 2.0),
             _m("% increased Attack Speed", "#% increased Attack Speed", 2.2),
@@ -1207,11 +1242,33 @@ def _get_slot_blueprint_mods(
                 _m("+Spirit", "+# to Spirit", 2.0),
                 _m("+All Elemental Res", "+#% total to all Elemental Resistances", 1.4),
             ])
-        if weapon_reqs and any("bow" in r.lower() for r in weapon_reqs):
+        reqs_low = " ".join(weapon_reqs or []).lower()
+        mechs_low = {str(m).lower() for m in (dna.get("mechanics") or [])}
+        tags_low = {str(t).lower() for t in (dna.get("main_tags") or [])}
+        is_trap = ("trap" in mechs_low or "trap" in tags_low or "hazard" in tags_low or "trap" in str(dna.get("main_skill_name") or "").lower()) and not reqs_low
+        if is_trap or "unarmed" in reqs_low:
+            return (None, [])
+        if "crossbow" in reqs_low or "quarterstaff" in reqs_low or "talisman" in reqs_low:
+            return (None, [])
+        if "two hand" in reqs_low and not any(k in reqs_low for k in ("one hand", "dual", "shield")):
+            return (None, [])
+        if "bow" in reqs_low:
             return ("quiver", [
                 _m("% increased Attack Speed", "#% increased Attack Speed", 2.0),
                 _m("+Level of Projectile Skills", "+# to Level of all Projectile Skills", 3.5),
                 _m("% Crit Chance", "#% increased Critical Hit Chance", 1.6),
+            ])
+        if "dagger" in reqs_low or "claw" in reqs_low or ("dual swords" in reqs_low and "shield" not in reqs_low):
+            return ("dagger" if "dagger" in reqs_low else ("claw" if "claw" in reqs_low else "sword"), [
+                _m("% increased Physical Damage", "#% increased Physical Damage", 2.0),
+                _m("% increased Attack Speed", "#% increased Attack Speed", 2.0),
+                _m("+% Critical Hit Chance", "+#% to Critical Hit Chance", 1.5),
+            ])
+        if "buckler" in reqs_low or "targe" in reqs_low or ("spear" in reqs_low and "evasion" in defense_archetype):
+            return ("buckler", [
+                _m("+Maximum Life", "+# total maximum Life", 1.5),
+                _m("+Evasion Rating", "+# to Evasion Rating", 1.2),
+                _m("+All Elemental Res", "+#% total to all Elemental Resistances", 1.8),
             ])
         return ("shield", [
             _m("+Maximum Life" if not is_es else "+Maximum Energy Shield", "+# total maximum Life" if not is_es else "+# total maximum Energy Shield", 1.5),
@@ -1246,10 +1303,14 @@ def _get_slot_blueprint_mods(
     if slot == "Boots":
         return ("boots", _def_mods([_m("% increased Movement Speed", "#% increased Movement Speed", 2.5)]))
     if slot == "Amulet":
-        mods = [
-            _m("+Level of Spell Skills" if delivery == "spell" else "+Level of Attack Skills", "+# to Level of all Spell Skills" if delivery == "spell" else "# to Level of all Attack Skills", 4.0),
-        ]
-        if spirit_needed:
+        if delivery == "minion":
+            amu_lvl_mod = _m("+Level of Minion Skills", "+# to Level of all Minion Skills", 4.0)
+        elif delivery == "spell":
+            amu_lvl_mod = _m("+Level of Spell Skills", "+# to Level of all Spell Skills", 4.0)
+        else:
+            amu_lvl_mod = _m("+Level of Attack Skills", "# to Level of all Attack Skills", 4.0)
+        mods = [amu_lvl_mod]
+        if spirit_needed or delivery == "minion":
             mods.append(_m("+Spirit", "+# to Spirit", 2.5))
         mods.append(_m("+Maximum Energy Shield" if is_es else "+Maximum Life", "+# total maximum Energy Shield" if is_es else "+# total maximum Life", 1.6))
         mods.append(_m("+All Elemental Res", "+#% total to all Elemental Resistances", 1.5))
@@ -1327,12 +1388,19 @@ def build_gear_blueprint(
             "matched_filter_count": matched_filter_count,
         })
 
-    # Synergistic uniques
+    # Synergistic uniques (filtered by delivery compatibility)
+    delivery_l = str(dna.get("delivery") or "").lower()
+    score_arch = "minion" if delivery_l == "minion" else ("totem" if delivery_l == "totem" else "")
     uniques: list[dict[str, Any]] = compiled_data.get("uniques") or []
     scored_uniques: list[tuple[float, dict[str, Any]]] = []
     for u in uniques:
+        ubase_l = str(u.get("base_type") or u.get("item_class") or "").lower()
+        if delivery_l in ("spell", "minion") and any(k in ubase_l for k in ("bow", "crossbow", "mace", "sword", "axe", "spear", "quarterstaff", "dagger", "claw", "quiver", "talisman")):
+            continue
+        if delivery_l == "attack" and any(k in ubase_l for k in ("wand", "sceptre", "focus")):
+            continue
         all_lines = list(u.get("implicits") or []) + list(u.get("explicits") or [])
-        score = float(score_stat_lines(all_lines, stat_weights)["total"])
+        score = float(score_stat_lines(all_lines, stat_weights, archetype=score_arch)["total"])
         if score > 0:
             scored_uniques.append((score, u))
 
@@ -1396,7 +1464,7 @@ def build_gear_blueprint(
         # Check if it's a notable (has recipe)
         stats = node.get("stats") or node.get("mods") or []
         if isinstance(stats, list) and stats:
-            score = float(score_stat_lines(stats, stat_weights)["total"])
+            score = float(score_stat_lines(stats, stat_weights, archetype=score_arch)["total"])
             if score > 0:
                 anoint_candidates.append((score, {
                     "node_id": node_id,
@@ -1418,7 +1486,7 @@ def build_gear_blueprint(
         if r_name.lower() in seen_rune_names:
             continue
         stats = r.get("stats") or []
-        score = float(score_stat_lines(stats, stat_weights)["total"])
+        score = float(score_stat_lines(stats, stat_weights, archetype=score_arch)["total"])
         if score > 0:
             seen_rune_names.add(r_name.lower())
             r_icon = None
@@ -1602,7 +1670,8 @@ def generate_full_plan(
         if sec_name and sec_name not in seen_sec_names:
             seen_sec_names.add(sec_name)
             secondary_entries.append(by_name.get(sec_name) or sec)
-    # Auto-populate synergistic secondary skills from missing_links when user selected none
+    # Auto-populate synergistic secondary skills from missing_links respecting base 100 Spirit cap
+    existing_reserved = sum(int(s.get("spirit_cost") or 0) for s in secondary_entries) + int(main_skill_entry.get("spirit_cost") or 0)
     if not secondary_entries:
         for ml in kit_analysis.get("missing_links") or []:
             if len(secondary_entries) >= 3:
@@ -1613,8 +1682,30 @@ def generate_full_plan(
                 continue
             cat_entry = by_name.get(ml_low)
             if cat_entry:
+                cost = int(cat_entry.get("spirit_cost") or 0)
+                if cost > 0 and existing_reserved + cost > 100:
+                    continue
                 seen_sec_names.add(ml_low)
                 secondary_entries.append(cat_entry)
+                existing_reserved += cost
+    # Recompute spirit_budget accurately after auto-populated secondary skills
+    sp_items = [
+        {"name": e.get("name"), "cost": int(e.get("spirit_cost") or 0), "icon": e.get("icon")}
+        for e in ([main_skill_entry] + secondary_entries)
+        if int(e.get("spirit_cost") or 0) > 0
+    ]
+    sp_total = sum(i["cost"] for i in sp_items)
+    sp_deficit = max(0, sp_total - 100)
+    kit_analysis = {
+        **kit_analysis,
+        "spirit_budget": {
+            "base_spirit": 100,
+            "total_reserved": sp_total,
+            "deficit": sp_deficit,
+            "items": sp_items,
+            "warning": f"Selected skills reserve {sp_total} Spirit, exceeding the base 100 by {sp_deficit}." if sp_deficit else None,
+        },
+    }
     dna_result = kit_analysis.get("dna") or kit_analysis
     secondary_links = _suggest_secondary_supports(secondary_entries, catalog)
     sec_support_map = {
@@ -1706,7 +1797,7 @@ def generate_full_plan(
                     secondary_support_map=sec_support_map,
                 )
 
-            opt_mode = "defense" if defense_pref in ("es_ci", "life_armour") else "balanced"
+            opt_mode = "balanced"
             refined = refine_route_with_pob2(
                 main_skill_entry=main_skill_entry,
                 support_entries=supports,
@@ -1718,7 +1809,7 @@ def generate_full_plan(
                 engine=engine,
                 xml_builder=_route_xml_builder,
                 mode=opt_mode,
-                max_rounds=3,
+                max_rounds=8,
             )
             route = refined["route"]
             final_xml = refined["xml"]

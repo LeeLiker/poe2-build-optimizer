@@ -145,8 +145,10 @@ def _score_node_breakdown(
     if stats and _node_mismatched_weapon(name_low, stats_low, delivery, weapon_reqs, mechanics=mechanics):
         return (0.0, 0.0, 0.0, 0.0)
 
+    is_shapeshift = any("talisman" in str(w).lower() for w in (weapon_reqs or [])) or "shapeshift" in (mechanics or set())
+    score_arch = "minion" if delivery == "minion" else ("totem" if delivery == "totem" else ("shapeshift" if is_shapeshift else ""))
     if stats:
-        res = score_stat_lines(stats, stat_weights)
+        res = score_stat_lines(stats, stat_weights, archetype=score_arch)
         offense = max(0.0, float(res["offense"]))
         defense = max(0.0, float(res["defense"]))
         utility = max(0.0, float(res["utility"]))
@@ -169,7 +171,7 @@ def _score_node_breakdown(
             offense *= 0.15
             base_score *= 0.15
             notable_bonus *= 0.15
-        if "flammability" in stats_low and float(stat_weights.get("fire", 0.0) or 0.0) <= 0.0:
+        if "flammability" in stats_low and float(stat_weights.get("fire_damage", 0.0) or 0.0) <= 0.0:
             offense *= 0.25
             base_score *= 0.25
             notable_bonus *= 0.25
@@ -339,6 +341,7 @@ def _compute_stage_balance(
     nodes_map: dict[int, dict[str, Any]] | dict[str, dict[str, Any]],
     stat_weights: dict[str, float],
     class_start: int,
+    archetype: str = "",
 ) -> dict[str, int]:
     """Classify allocated notables in a stage into offense / defense / utility counts & percentages."""
     off_n = 0
@@ -350,7 +353,7 @@ def _compute_stage_balance(
         nd = nodes_map.get(nid) or nodes_map.get(str(nid)) or {}
         if not (nd.get("is_notable") or nd.get("is_keystone")):
             continue
-        res = score_stat_lines(nd.get("stats") or [], stat_weights)
+        res = score_stat_lines(nd.get("stats") or [], stat_weights, archetype=archetype)
         o_sc = float(res["offense"])
         d_sc = float(res["defense"])
         if o_sc > 0 and o_sc >= d_sc * 0.55:
@@ -404,6 +407,102 @@ def _multi_source_bfs(
                 queue.append(neighbor)
 
     return dist, parent
+
+
+def build_stages_and_milestones(
+    ordered_main: list[int],
+    asc_order: list[int],
+    nodes_map: dict[Any, dict[str, Any]],
+    stat_weights: dict[str, float],
+    defense_archetype: str = "",
+    delivery: str = "",
+    weapon_reqs: list[str] | None = None,
+    mechanics: set[str] | None = None,
+    prev_asc_order: list[dict[str, Any]] | None = None,
+) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Canonical stage & milestone builder shared by tree_router and route_optimizer."""
+    def _mk(m_slice: list[int], a_slice: list[int]) -> dict[str, Any]:
+        return {
+            "main_nodes": m_slice,
+            "ascendancy_nodes": a_slice,
+            "all_nodes": m_slice + a_slice,
+            "main_points": max(0, len(m_slice) - 1),
+            "ascendancy_points": min(8, max(0, len(a_slice) - 1)),
+        }
+
+    stages: dict[str, dict[str, Any]] = {
+        "lv25": _mk(list(ordered_main[:min(len(ordered_main), 31)]), list(asc_order[:min(len(asc_order), 3)])),
+        "lv50": _mk(list(ordered_main[:min(len(ordered_main), 63)]), list(asc_order[:min(len(asc_order), 5)])),
+        "lv75": _mk(list(ordered_main[:min(len(ordered_main), 93)]), list(asc_order[:min(len(asc_order), 7)])),
+        "lv95": _mk(list(ordered_main), list(asc_order)),
+    }
+
+    stage_order = ["lv25", "lv50", "lv75", "lv95"]
+    node_stage: dict[int, str] = {}
+    for sk in stage_order:
+        for nid in stages[sk]["main_nodes"]:
+            node_stage.setdefault(int(nid), sk)
+        for nid in stages[sk]["ascendancy_nodes"]:
+            node_stage.setdefault(int(nid), sk)
+
+    milestones: list[dict[str, Any]] = []
+    for nid in ordered_main[1:]:
+        nd = nodes_map.get(nid) or nodes_map.get(str(nid)) or {}
+        if nd.get("is_notable") or nd.get("is_keystone") or nd.get("is_jewel_socket"):
+            kind = "keystone" if nd.get("is_keystone") else ("socket" if nd.get("is_jewel_socket") else "notable")
+            sc_val, _, _, _ = _score_node_breakdown(
+                nd, stat_weights, defense_archetype,
+                delivery=delivery, weapon_reqs=weapon_reqs, mechanics=mechanics,
+            )
+            if sc_val <= 0.0 and kind == "socket":
+                sc_val = 18.0
+            milestones.append({
+                "node_id": int(nid),
+                "name": nd.get("name", ""),
+                "kind": kind,
+                "stage": node_stage.get(int(nid), "lv95"),
+                "stats": list(nd.get("stats") or []),
+                "score": round(max(sc_val, 0.5), 2),
+            })
+
+    prev_asc_by_id = {int(a["node_id"]): a for a in (prev_asc_order or []) if a.get("node_id") is not None}
+    ascendancy_order: list[dict[str, Any]] = []
+    if len(asc_order) > 1:
+        trial_idx = 0
+        for nid in asc_order[1:]:
+            nd = nodes_map.get(nid) or nodes_map.get(str(nid)) or {}
+            if nd.get("is_notable"):
+                trial_num = trial_idx + 1
+                trial_points = min(8, trial_num * 2)
+                st_key = node_stage.get(int(nid), stage_order[min(trial_idx, 3)])
+                prev_a = prev_asc_by_id.get(int(nid)) or {}
+                sc_val = float(prev_a.get("score") or 0.0)
+                if sc_val <= 0.0:
+                    sc_val, _, _, _ = _score_node_breakdown(
+                        nd, stat_weights, defense_archetype,
+                        delivery=delivery, weapon_reqs=weapon_reqs, mechanics=mechanics,
+                    )
+                sc_val = round(max(sc_val, 12.0), 2)
+                milestones.append({
+                    "node_id": int(nid),
+                    "name": nd.get("name", ""),
+                    "kind": "ascendancy",
+                    "stage": st_key,
+                    "stats": list(nd.get("stats") or []),
+                    "score": sc_val,
+                })
+                ascendancy_order.append({
+                    "trial": trial_num,
+                    "points": trial_points,
+                    "node_id": int(nid),
+                    "name": nd.get("name", ""),
+                    "stats": list(nd.get("stats") or []),
+                    "stage": st_key,
+                    "score": sc_val,
+                })
+                trial_idx += 1
+
+    return stages, milestones, ascendancy_order
 
 
 def _reconstruct_path(
@@ -960,8 +1059,9 @@ def build_passive_route(
     pinned_included = sorted(set(int(x) for x in (pinned_nodes or [])) & allocated_set)
 
     # Compute offense/defense notable balance per progression stage
+    sb_arch = "minion" if dna_delivery == "minion" else ("totem" if dna_delivery == "totem" else ("shapeshift" if any("talisman" in str(w).lower() for w in main_wreqs) else ""))
     stage_balance = {
-        st_key: _compute_stage_balance(st_val["main_nodes"], nodes, stat_weights, class_start)
+        st_key: _compute_stage_balance(st_val["main_nodes"], nodes, stat_weights, class_start, archetype=sb_arch)
         for st_key, st_val in stages.items()
     }
 

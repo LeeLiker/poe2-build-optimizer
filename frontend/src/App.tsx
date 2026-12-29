@@ -101,6 +101,8 @@ export default function App() {
   const [plannerSecondary, setPlannerSecondary] = useState<string[]>([]);
   const [plannerDefensePref, setPlannerDefensePref] = useState<DefensePref>("auto");
   const [plannerPlaystyle, setPlannerPlaystyle] = useState<PlaystylePref>("auto");
+  const [plannerTargetLevel, setPlannerTargetLevel] = useState<number>(95);
+  const plannerReqSeqRef = useRef<number>(0);
   const [plannerClass, setPlannerClass] = useState<string | null>(null);
   const [plannerAscendancy, setPlannerAscendancy] = useState<string | null>(null);
   const [plannerKit, setPlannerKit] = useState<KitAnalysisResponse | null>(null);
@@ -508,12 +510,14 @@ export default function App() {
       ascendancy?: string | null;
       defense_pref?: DefensePref;
       playstyle?: PlaystylePref;
+      target_level?: number;
       pinned_nodes?: number[];
       excluded_nodes?: number[];
     }) => {
       const skill = overrides?.main_skill ?? plannerMainSkill;
       if (!skill) return;
 
+      const seq = ++plannerReqSeqRef.current;
       setPlannerLoading(true);
       setPlannerError(null);
 
@@ -528,18 +532,22 @@ export default function App() {
           playstyle: overrides?.playstyle ?? plannerPlaystyle,
           pinned_nodes: overrides?.pinned_nodes ?? plannerPinned,
           excluded_nodes: overrides?.excluded_nodes ?? plannerExcluded,
-          target_level: 95,
+          target_level: overrides?.target_level ?? plannerTargetLevel,
           use_pob_engine: true,
         });
+        if (seq !== plannerReqSeqRef.current) return;
         setPlannerPlan(res);
         setPlannerKit(res.kit_analysis);
         setPlannerOutputOpen(true);
         setPlannerSheetOpen(false);
         window.setTimeout(() => treeRef.current?.centerOnBuild(), 80);
       } catch (err) {
+        if (seq !== plannerReqSeqRef.current) return;
         setPlannerError(err instanceof Error ? err.message : "Planner build failed");
       } finally {
-        setPlannerLoading(false);
+        if (seq === plannerReqSeqRef.current) {
+          setPlannerLoading(false);
+        }
       }
     },
     [
@@ -549,6 +557,7 @@ export default function App() {
       plannerAscendancy,
       plannerDefensePref,
       plannerPlaystyle,
+      plannerTargetLevel,
       plannerPinned,
       plannerExcluded,
     ]
@@ -954,6 +963,11 @@ export default function App() {
             onDefensePrefChange={handlePlannerDefensePrefChange}
             playstylePref={plannerPlaystyle}
             onPlaystylePrefChange={handlePlannerPlaystyleChange}
+            targetLevel={plannerTargetLevel}
+            onTargetLevelChange={(lvl) => {
+              setPlannerTargetLevel(lvl);
+              if (plannerMainSkill) void runPlannerBuild({ target_level: lvl });
+            }}
             selectedClass={plannerClass}
             selectedAscendancy={plannerAscendancy}
             onSelectAscendancy={handleSelectAscendancy}

@@ -593,10 +593,21 @@ local function handleEvalSupports(req, build, calcFunc, baseOut, t0)
                     statSetIndexCalcs = nil,
                 }
                 local ok, out = pcall(calcFunc, nil, false, { fast = true })
-                if not ok or not out then
+                if not ok or not out or (dpsOf(out) == 0 and baseDps > 0) then
                     ok, out = pcall(calcFunc)
                 end
-                gemList[slotIdx] = nil
+                if (not ok or not out or (dpsOf(out) == 0 and baseDps > 0)) and build.skillsTab and build.skillsTab.ProcessSocketGroup then
+                    pcall(function()
+                        build.skillsTab:ProcessSocketGroup(sg)
+                    end)
+                    ok, out = pcall(calcFunc)
+                    gemList[slotIdx] = nil
+                    pcall(function()
+                        build.skillsTab:ProcessSocketGroup(sg)
+                    end)
+                else
+                    gemList[slotIdx] = nil
+                end
                 if ok and out then
                     local newDps = dpsOf(out)
                     table.insert(results, {

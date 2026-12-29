@@ -36,6 +36,8 @@ export interface SkillPlannerSheetProps {
   onDefensePrefChange: (d: DefensePref) => void;
   playstylePref: PlaystylePref;
   onPlaystylePrefChange: (p: PlaystylePref) => void;
+  targetLevel?: number;
+  onTargetLevelChange?: (lvl: number) => void;
   selectedClass: string | null;
   selectedAscendancy: string | null;
   onSelectAscendancy: (className: string, ascendancy: string) => void;
@@ -117,6 +119,8 @@ export function SkillPlannerSheet({
   onDefensePrefChange,
   playstylePref,
   onPlaystylePrefChange,
+  targetLevel = 95,
+  onTargetLevelChange,
   selectedClass: _selectedClass,
   selectedAscendancy,
   onSelectAscendancy,
@@ -561,6 +565,25 @@ export function SkillPlannerSheet({
             ))}
           </div>
         </div>
+
+        {/* Target Level */}
+        {onTargetLevelChange && (
+          <div className="planner-pref-row">
+            <span className="planner-pref-label">Target Lv</span>
+            <div className="planner-segmented-pills">
+              {[25, 50, 75, 95].map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  className={`planner-seg-pill${targetLevel === lvl ? " active" : ""}`}
+                  onClick={() => onTargetLevelChange(lvl)}
+                >
+                  {lvl}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Keystones */}
         {kitAnalysis && kitAnalysis.recommended_keystones.length > 0 && (

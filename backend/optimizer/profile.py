@@ -17,15 +17,22 @@ _OFFENSE_BUCKETS = frozenset({
     "dot_damage", "gem_levels", "fire_gem_levels", "cold_gem_levels",
     "lightning_gem_levels", "chaos_gem_levels", "physical_gem_levels",
     "spell_gem_levels", "attack_gem_levels", "minion_gem_levels",
+    "trap_gem_levels", "mine_gem_levels", "totem_gem_levels",
+    "melee_gem_levels", "projectile_gem_levels",
     "cast_speed", "attack_speed", "skill_speed", "crit_chance", "crit_multi",
     "extra_damage", "more_damage", "penetration", "ailment_effect",
     "area_damage", "aoe", "projectile_damage", "melee_damage", "weapon_damage",
-    "curse_effect",
+    "curse_effect", "generic_damage", "minion_damage", "minion_speed",
+    "minion_crit", "totem_damage", "totem_speed", "trap_damage", "trap_speed",
+    "accuracy", "stun_buildup", "aftershock_chance", "projectile_speed",
+    "warcry_effect", "herald_effect", "rage", "presence",
 })
 _DEFENSE_BUCKETS = frozenset({
-    "life", "energy_shield", "armour", "evasion", "block",
+    "life", "energy_shield", "armour", "evasion", "block", "deflection",
     "fire_res", "cold_res", "lightning_res", "chaos_res",
     "all_res", "max_res", "damage_taken_from_mana", "global_defence",
+    "life_regen", "es_recharge", "stun_threshold", "ailment_threshold",
+    "recoup", "armour_ele",
 })
 
 
@@ -44,7 +51,7 @@ def _clean_and_average_ranges(line: str) -> str:
 _PATTERNS: list[tuple[re.Pattern[str], Any]] = [
     # Gem / Skill Levels
     (
-        re.compile(r"\+(\d+(?:\.\d+)?)\s+to\s+Level\s+of\s+all\s+(Fire|Cold|Lightning|Chaos|Physical|Spell|Attack|Minion)?\s*(?:(Spell|Attack|Minion)\s+)?(?:Skill\s+Gems|Skills)", re.I),
+        re.compile(r"\+(\d+(?:\.\d+)?)\s+to\s+Level\s+of\s+all\s+(Fire|Cold|Lightning|Chaos|Physical|Spell|Attack|Minion|Trap|Mine|Totem|Melee|Projectile)?\s*(?:(Spell|Attack|Minion|Trap|Mine|Totem|Melee|Projectile)\s+)?(?:Skill\s+Gems|Skills)", re.I),
         lambda m: [
             (
                 f"{(m.group(2) or m.group(3)).lower()}_gem_levels"
@@ -73,10 +80,325 @@ _PATTERNS: list[tuple[re.Pattern[str], Any]] = [
         re.compile(r"(\d+(?:\.\d+)?)%\s+(increased|more)\s+Melee\s+Damage", re.I),
         lambda m: [("more_damage" if m.group(2).lower() == "more" else "melee_damage", float(m.group(1)), f"{m.group(1)}% {m.group(2)} Melee Dmg")],
     ),
-    # Weapon-specific Damage
+    # Weapon-specific Damage (includes PoE 2 1.0 Daggers, Claws, Flails, Talismans, Unarmed, Shields, Companions)
     (
-        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:Attack\s+)?Damage\s+with\s+(Bows|Crossbows|Maces|Quarterstaves|Spears|Swords|Axes|One Handed Weapons|Two Handed Weapons|Melee Weapons)", re.I),
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:Attack\s+)?Damage\s+(?:with|while\s+wielding)\s+(?:a\s+|an\s+|your\s+)?(Bows|Crossbows|Maces|Quarterstaves|Spears|Swords|Axes|Daggers|Claws|Flails|Talismans|Shields|One Handed Weapons|Two Handed Weapons|Melee Weapons|Weapon|Shield)", re.I),
         lambda m: [("weapon_damage", float(m.group(1)), f"+{float(m.group(1)):g}% {m.group(2)} Dmg")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:Attack\s+)?Damage\s+while\s+(Unarmed|Dual Wielding|Shapeshifted|holding a Shield|on Low Life|on Full Life)", re.I),
+        lambda m: [("weapon_damage", float(m.group(1)) * (0.7 if "low life" in m.group(2).lower() else 1.0), f"+{float(m.group(1)):g}% {m.group(2)} Dmg")],
+    ),
+    # Minions / Companions / Allies in Presence
+    (
+        re.compile(r"Minions\s+deal\s+(\d+(?:\.\d+)?)%\s+(increased|more)\s+Damage", re.I),
+        lambda m: [("minion_damage", float(m.group(1)) * (1.8 if m.group(2).lower() == "more" else 1.0), f"{m.group(1)}% {m.group(2)} Minion Dmg")],
+    ),
+    (
+        re.compile(r"Minions\s+have\s+(\d+(?:\.\d+)?)%\s+increased\s+(?:Attack\s+and\s+Cast\s+|Attack\s+|Cast\s+)?Speed", re.I),
+        lambda m: [("minion_speed", float(m.group(1)), f"+{m.group(1)}% Minion Speed")],
+    ),
+    (
+        re.compile(r"Minions\s+have\s+(\d+(?:\.\d+)?)%\s+increased\s+Critical\s+(?:Hit\s+Chance|Damage\s+Bonus)", re.I),
+        lambda m: [("minion_crit", float(m.group(1)), f"+{m.group(1)}% Minion Crit")],
+    ),
+    (
+        re.compile(r"Minions\s+have\s+(\d+(?:\.\d+)?)%\s+increased\s+maximum\s+Life", re.I),
+        lambda m: [("life", float(m.group(1)) * 1.2, f"+{m.group(1)}% Minion Life")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Minion\s+Damage", re.I),
+        lambda m: [("minion_damage", float(m.group(1)), f"+{m.group(1)}% Minion Dmg")],
+    ),
+    (
+        re.compile(r"Minions\s+have\s+(\d+(?:\.\d+)?)%\s+increased\s+(?:Area\s+of\s+Effect|Cooldown\s+Recovery\s+Rate|Movement\s+Speed)", re.I),
+        lambda m: [("minion_damage", float(m.group(1)) * 0.65, f"+{m.group(1)}% Minion Util")],
+    ),
+    (
+        re.compile(r"Minions\s+have\s+(\d+(?:\.\d+)?)%\s+chance\s+to\s+inflict\s+Withered\s+on\s+Hit", re.I),
+        lambda m: [("minion_damage", float(m.group(1)) * 1.4, f"{m.group(1)}% Minion Wither")],
+    ),
+    (
+        re.compile(r"Minions\s+Revive\s+(\d+(?:\.\d+)?)%\s+faster", re.I),
+        lambda m: [("minion_speed", float(m.group(1)) * 0.6, f"+{m.group(1)}% Minion Revive")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Reservation\s+Efficiency\s+of\s+Minion\s+Skills", re.I),
+        lambda m: [("spirit", float(m.group(1)) * 1.8, f"+{m.group(1)}% Minion Res Eff")],
+    ),
+    (
+        re.compile(r"Minions\s+gain\s+(\d+(?:\.\d+)?)%\s+of\s+their\s+maximum\s+Life\s+as\s+Extra\s+maximum\s+Energy\s+Shield", re.I),
+        lambda m: [("minion_damage", float(m.group(1)) * 0.5, f"+{m.group(1)}% Minion ES")],
+    ),
+    (
+        re.compile(r"Minions\s+(?:have|gain)\s+\+?(\d+(?:\.\d+)?)%\s+(?:to\s+)?(?:all\s+Elemental\s+Resistances|Chaos\s+Resistance|maximum\s+Energy\s+Shield)", re.I),
+        lambda m: [("minion_damage", float(m.group(1)) * 0.35, f"+{m.group(1)}% Minion Def")],
+    ),
+    (
+        re.compile(r"Allies\s+in\s+your\s+Presence\s+deal\s+(\d+(?:\.\d+)?)%\s+increased\s+Damage", re.I),
+        lambda m: [("minion_damage", float(m.group(1)), f"+{m.group(1)}% Ally/Minion Dmg")],
+    ),
+    # Totems
+    (
+        re.compile(r"Totems\s+deal\s+(\d+(?:\.\d+)?)%\s+(increased|more)\s+Damage|(\d+(?:\.\d+)?)%\s+increased\s+Totem\s+Damage", re.I),
+        lambda m: [("totem_damage", float(m.group(1) or m.group(3)), f"+{m.group(1) or m.group(3)}% Totem Dmg")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Totem\s+(?:Placement|Attack|Cast)\s+Speed", re.I),
+        lambda m: [("totem_speed", float(m.group(1)), f"+{m.group(1)}% Totem Speed")],
+    ),
+    # Shapeshift / Plant / Spear (PoE 2 1.0 Druid & Huntress)
+    (
+        re.compile(r"Damage\s+Penetrates\s+(\d+(?:\.\d+)?)%\s+of\s+Enemy\s+Elemental\s+Resistances\s+while\s+Shapeshifted", re.I),
+        lambda m: [("penetration", float(m.group(1)), f"Pen {m.group(1)}% (Shapeshift)")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:Skill\s+Speed|Elemental\s+Damage|Stun\s+buildup|Accuracy\s+Rating|Mana\s+Regeneration\s+Rate|Damage\s+against\s+Immobilised\s+Enemies)\s+while\s+Shapeshifted", re.I),
+        lambda m: [("generic_damage", float(m.group(1)) * 0.75, f"+{m.group(1)}% Shapeshift")],
+    ),
+    (
+        re.compile(r"Gain\s+(\d+(?:\.\d+)?)%\s+of\s+Damage\s+as\s+Extra\s+(?:Damage\s+of\s+a\s+random\s+Element|Fire\s+Damage|Cold\s+Damage|Lightning\s+Damage)\s+while\s+Shapeshifted", re.I),
+        lambda m: [("extra_damage", float(m.group(1)), f"{m.group(1)}% Extra (Shapeshift)")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+Surpassing\s+chance\s+for\s+Shapeshift\s+Slam\s+Skills.*Aftershock", re.I),
+        lambda m: [("aftershock_chance", float(m.group(1)), f"+{m.group(1)}% Shapeshift Aftershock")],
+    ),
+    (
+        re.compile(r"Plants\s+have\s+a\s+(\d+(?:\.\d+)?)%\s+chance\s+to\s+immediately\s+Overgrow|Overgrow\s+allied\s+Plants", re.I),
+        lambda m: [("generic_damage", float(m.group(1) or 20.0) * 1.1, "Plant Overgrow")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:Melee|Projectile)\s+Damage\s+with\s+(Spears|Swords|Axes|Daggers|Claws|Quarterstaves)", re.I),
+        lambda m: [("weapon_damage", float(m.group(1)) * 0.75, f"+{m.group(1)}% {m.group(2)} Dmg")],
+    ),
+    # Crossbow / Grenade / Reload / Ammunition (PoE 2 1.0)
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Crossbow\s+Reload\s+speed|(\d+(?:\.\d+)?)%\s+chance\s+when\s+you\s+Reload\s+a\s+Crossbow\s+to\s+be\s+immediate", re.I),
+        lambda m: [("attack_speed", float(m.group(1) or m.group(2)) * 0.65, f"+{m.group(1) or m.group(2)}% Reload")],
+    ),
+    (
+        re.compile(r"Bolts\s+fired\s+by\s+Crossbow\s+Attacks\s+have\s+(\d+(?:\.\d+)?)%\s+chance\s+to\s+not", re.I),
+        lambda m: [("attack_speed", float(m.group(1)) * 0.55, f"{m.group(1)}% Free Bolt")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Bolt\s+Speed", re.I),
+        lambda m: [("projectile_speed", float(m.group(1)) * 0.6, f"+{m.group(1)}% Bolt Speed")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Critical\s+Damage\s+Bonus\s+with\s+(Crossbows|Bows|Swords|Axes|Maces|Daggers|Claws|Spears|Quarterstaves|Talismans|Flails)", re.I),
+        lambda m: [("crit_multi", float(m.group(1)) * 0.85, f"+{m.group(1)}% {m.group(2)} Crit")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+reduced\s+Attack\s+Speed\s+with\s+(Crossbows|Bows|Swords|Axes|Maces|Daggers|Claws|Spears|Quarterstaves|Talismans|Flails)", re.I),
+        lambda m: [("attack_speed", -float(m.group(1)) * 0.8, f"-{m.group(1)}% {m.group(2)} AS")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+reduced\s+Grenade\s+Detonation\s+Time", re.I),
+        lambda m: [("attack_speed", float(m.group(1)) * 0.7, f"-{m.group(1)}% Grenade Fuse")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Cooldown\s+Recovery\s+Rate\s+for\s+Grenade\s+Skills|Grenade\s+Skills\s+have\s+\+(\d+)\s+Cooldown\s+Use", re.I),
+        lambda m: [("cooldown_recovery", float(m.group(1) or float(m.group(2)) * 28.0) * 0.8, "Grenade CDR/Use")],
+    ),
+    (
+        re.compile(r"Grenade\s+Skills\s+Fire\s+an\s+additional\s+Projectile", re.I),
+        lambda m: [("projectile_damage", 35.0, "+1 Grenade Proj")],
+    ),
+    (
+        re.compile(r"Grenades\s+have\s+(\d+(?:\.\d+)?)%\s+chance\s+to\s+activate\s+a\s+second\s+time", re.I),
+        lambda m: [("more_damage", float(m.group(1)) * 0.8, f"{m.group(1)}% Double Grenade")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+reduced\s+Grenade\s+Damage", re.I),
+        lambda m: [("weapon_damage", -float(m.group(1)) * 1.1, f"-{m.group(1)}% Grenade Dmg")],
+    ),
+    # Traps & Mines & Hazards
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:Trap|Mine|Hazard)(?:\s+and\s+Mine)?\s+Damage", re.I),
+        lambda m: [("trap_damage", float(m.group(1)), f"+{m.group(1)}% Trap Dmg")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:Trap|Mine)\s+(?:Throwing|Trigger|Detonation)\s+Speed", re.I),
+        lambda m: [("trap_speed", float(m.group(1)), f"+{m.group(1)}% Trap Speed")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+reduced\s+Trap\s+Detonation\s+Time", re.I),
+        lambda m: [("trap_speed", float(m.group(1)) * 1.2, f"-{m.group(1)}% Trap Detonate")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Critical\s+Damage\s+Bonus\s+with\s+Traps|Hazards\s+gain\s+(\d+(?:\.\d+)?)%\s+Critical\s+Damage\s+Bonus", re.I),
+        lambda m: [("trap_damage", float(m.group(1) or m.group(2)) * 0.85, f"+{m.group(1) or m.group(2)}% Trap Crit")],
+    ),
+    (
+        re.compile(r"\+(\d+)\s+to\s+Trap\s+Limit|Skills\s+which\s+Throw\s+Traps\s+have\s+\+(\d+)\s+Cooldown\s+use", re.I),
+        lambda m: [("trap_damage", float(m.group(1) or m.group(2)) * 24.0, f"+{m.group(1) or m.group(2)} Trap Limit/CD")],
+    ),
+    (
+        re.compile(r"Hazards\s+have\s+(\d+(?:\.\d+)?)%\s+Surpassing\s+Chance\s+to\s+Rearm|\+(\d+(?:\.\d+)?)%\s+Surpassing\s+chance\s+to\s+Rearm", re.I),
+        lambda m: [("trap_damage", float(m.group(1) or m.group(2)) * 1.8, f"+{m.group(1) or m.group(2)}% Rearm")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Damage\s+for\s+each\s+Hazard\s+triggered", re.I),
+        lambda m: [("trap_damage", float(m.group(1)) * 2.5, f"+{m.group(1)}%/Hazard Dmg")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Hazard\s+(?:Duration|Immobilisation\s+buildup)", re.I),
+        lambda m: [("trap_speed", float(m.group(1)) * 0.5, f"+{m.group(1)}% Hazard Util")],
+    ),
+    # Charges (Power, Frenzy, Endurance) & Quarterstaff Charge synergy
+    (
+        re.compile(r"\+(\d+)\s+to\s+Maximum\s+(Power|Frenzy|Endurance)\s+Charges?", re.I),
+        lambda m: [(
+            "crit_multi" if m.group(2).lower() == "power" else ("attack_speed" if m.group(2).lower() == "frenzy" else "armour"),
+            float(m.group(1)) * (18.0 if m.group(2).lower() != "endurance" else 40.0),
+            f"+{m.group(1)} Max {m.group(2).title()} Charge",
+        )],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+chance\s+when\s+you\s+gain\s+a[n]?\s+(Power|Frenzy|Endurance)\s+Charge\s+to\s+gain\s+an\s+additional", re.I),
+        lambda m: [(
+            "crit_chance" if m.group(2).lower() == "power" else ("attack_speed" if m.group(2).lower() == "frenzy" else "armour"),
+            float(m.group(1)) * 0.45,
+            f"+{m.group(1)}% Extra {m.group(2).title()} Charge",
+        )],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Skill\s+Speed\s+if\s+you've\s+consumed\s+a\s+Frenzy\s+Charge", re.I),
+        lambda m: [("skill_speed", float(m.group(1)) * 0.65, f"+{m.group(1)}% Speed (Frenzy)")],
+    ),
+    (
+        re.compile(r"Skills\s+that\s+have\s+consumed\s+a\s+Frenzy\s+Charge\s+Gain\s+(\d+(?:\.\d+)?)%\s+of\s+Damage\s+as\s+Extra\s+(Fire|Cold|Lightning|Chaos)\s+Damage", re.I),
+        lambda m: [("extra_damage", float(m.group(1)) * 0.65, f"+{m.group(1)}% Extra (Frenzy)")],
+    ),
+    (
+        re.compile(r"Quarterstaff\s+Skills\s+that\s+consume\s+Power\s+Charges\s+count\s+as\s+consuming", re.I),
+        lambda m: [("weapon_damage", 20.0, "QStaff Extra Power Charge")],
+    ),
+    # PoE 2 1.0 Combat Mechanics (Stun, Accuracy, Deflection, Duration, Cooldown, Presence, Warcry, Herald, Rage, Proj Speed)
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:Melee\s+|Hit\s+)?Stun\s+Buildup", re.I),
+        lambda m: [("stun_buildup", float(m.group(1)) * 0.6, f"+{m.group(1)}% Stun Buildup")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+(?:Surpassing\s+)?chance\s+for\s+(?:Slam\s+)?Skills.*Aftershock", re.I),
+        lambda m: [("aftershock_chance", float(m.group(1)), f"+{m.group(1)}% Aftershock")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Accuracy\s+Rating", re.I),
+        lambda m: [("accuracy", float(m.group(1)) * 0.5, f"+{m.group(1)}% Accuracy")],
+    ),
+    (
+        re.compile(r"Gain\s+Deflection\s+Rating\s+equal\s+to\s+(\d+(?:\.\d+)?)%\s+of\s+Evasion\s+Rating", re.I),
+        lambda m: [("deflection", float(m.group(1)) * 0.8, f"{m.group(1)}% Deflection")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Deflection\s+Rating", re.I),
+        lambda m: [("deflection", float(m.group(1)) * 0.4, f"+{m.group(1)}% Deflection")],
+    ),
+    (
+        re.compile(r"\+(\d+(?:\.\d+)?)%\s+of\s+Armour\s+also\s+applies\s+to\s+Elemental\s+Damage", re.I),
+        lambda m: [("armour_ele", float(m.group(1)) * 1.2, f"+{m.group(1)}% Armour vs Ele")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+faster\s+start\s+of\s+Energy\s+Shield\s+Recharge", re.I),
+        lambda m: [("es_recharge", float(m.group(1)) * 0.5, f"+{m.group(1)}% ES Recharge Start")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Energy\s+Shield\s+Recharge\s+Rate", re.I),
+        lambda m: [("es_recharge", float(m.group(1)) * 0.5, f"+{m.group(1)}% ES Recharge")],
+    ),
+    (
+        re.compile(r"Regenerate\s+(\d+(?:\.\d+)?)%\s+of\s+maximum\s+Life\s+per\s+second", re.I),
+        lambda m: [("life_regen", float(m.group(1)) * 8.0, f"{m.group(1)}% Life Regen/s")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+of\s+(?:Elemental\s+)?Damage\s+taken\s+Recouped\s+as\s+(?:Life|Energy\s+Shield)", re.I),
+        lambda m: [("recoup", float(m.group(1)) * 0.8, f"{m.group(1)}% Recoup")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Stun\s+Threshold|Add\s+(\d+(?:\.\d+)?)%\s+of\s+maximum\s+Energy\s+Shield\s+to\s+your\s+(?:Stun|Ailment|Freeze)\s+Threshold", re.I),
+        lambda m: [("stun_threshold", float(m.group(1) or m.group(2)) * 0.4, f"+{m.group(1) or m.group(2)}% Threshold")],
+    ),
+    (
+        re.compile(r"Your\s+Totems\s+apply\s+Ravenous|Your\s+Totems\s+cannot\s+die|\+\d+%\s+to\s+Chaos\s+Resistance\s+while\s+you\s+have\s+a\s+Totem", re.I),
+        lambda m: [("totem_damage", 12.0, "Totem Utility")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Elemental\s+Ailment\s+Threshold", re.I),
+        lambda m: [("ailment_threshold", float(m.group(1)) * 0.4, f"+{m.group(1)}% Ailment Thresh")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Cooldown\s+Recovery\s+Rate", re.I),
+        lambda m: [("cooldown_recovery", float(m.group(1)) * 0.7, f"+{m.group(1)}% CDR")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:Skill\s+Effect|Buff|Debuff|Hazard|Curse)\s+Duration", re.I),
+        lambda m: [("duration", float(m.group(1)) * 0.4, f"+{m.group(1)}% Duration")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Presence\s+Area\s+of\s+Effect", re.I),
+        lambda m: [("presence", float(m.group(1)) * 0.5, f"+{m.group(1)}% Presence AoE")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:Warcry\s+(?:Speed|Area|Power|Effect))", re.I),
+        lambda m: [("warcry_effect", float(m.group(1)) * 0.5, f"+{m.group(1)}% Warcry")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:Herald|Damage\s+of\s+Herald)\s+(?:Damage|Effect|Area)", re.I),
+        lambda m: [("herald_effect", float(m.group(1)) * 0.7, f"+{m.group(1)}% Herald")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Projectile\s+Speed", re.I),
+        lambda m: [("projectile_speed", float(m.group(1)) * 0.5, f"+{m.group(1)}% Proj Speed")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Mana\s+Cost\s+Efficiency", re.I),
+        lambda m: [("mana", float(m.group(1)) * 1.5, f"+{m.group(1)}% Mana Eff")],
+    ),
+    (
+        re.compile(r"(?:Ignites|Igniting|Poisons|Bleeds|Bleeding|Damaging\s+Ailments)\s+you\s+inflict\s+deal\s+Damage\s+(\d+(?:\.\d+)?)%\s+faster", re.I),
+        lambda m: [("ailment_effect", float(m.group(1)) * 1.4, f"{m.group(1)}% Faster Ailments")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:Magnitude\s+of\s+(?:Bleed|Bleeding|Poison|Chill|Freeze|Shock|Ignite|Electrocute)|(?:Bleed|Bleeding|Poison|Chill|Freeze|Shock|Ignite)\s+Magnitude)(?:\s+you\s+inflict)?", re.I),
+        lambda m: [("ailment_effect", float(m.group(1)) * 1.0, f"+{m.group(1)}% Ailment Mag")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:Bleeding|Poison|Ignite)\s+Duration", re.I),
+        lambda m: [("dot_damage", float(m.group(1)) * 0.5, f"+{m.group(1)}% Ailment Dur")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+chance\s+for\s+(?:Bleeding|Poison|Ignite)\s+to\s+be\s+Aggravated|Attack\s+Hits\s+Aggravate\s+any\s+Bleeding", re.I),
+        lambda m: [("ailment_effect", float(m.group(1) or 25.0) * 1.0, "Aggravated Bleed")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Damage\s+with\s+Hits\s+against\s+(?:Bleeding|Poisoned|Ignited|Frozen|Chilled|Shocked)\s+Enemies", re.I),
+        lambda m: [("generic_damage", float(m.group(1)) * 0.75, f"+{m.group(1)}% Cond. Hit Dmg")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Mana\s+Cost\s+Efficiency\s+of\s+Channelling\s+Skills", re.I),
+        lambda m: [("mana", float(m.group(1)) * 1.0, f"+{m.group(1)}% Channel Mana Eff")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Chance\s+to\s+(?:Bleed|Poison|Freeze|Electrocute|Pin|Daze|Maim|Impale)", re.I),
+        lambda m: [("ailment_effect", float(m.group(1)) * 0.7, f"+{m.group(1)}% Ailment Chance")],
+    ),
+    (
+        re.compile(r"\+(\d+(?:\.\d+)?)\s+to\s+maximum\s+Rage|Gain\s+(\d+(?:\.\d+)?)\s+Rage\s+on", re.I),
+        lambda m: [("rage", float(m.group(1) or m.group(2)) * 2.5, f"+{m.group(1) or m.group(2)} Rage")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:Life|Mana)\s+Flask\s+charges|Flasks\s+gain\s+(\d+(?:\.\d+)?)\s+charges\s+per\s+Second", re.I),
+        lambda m: [("flask_utility", float(m.group(1) or m.group(2)) * 1.2, f"Flask sustain")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+reduced\s+(?:Slowing\s+Potency|effect\s+of\s+(?:Shock|Curses)|Magnitude\s+of\s+Ignite)\s+on\s+you", re.I),
+        lambda m: [("ailment_threshold", float(m.group(1)) * 0.35, f"-{m.group(1)}% Debuff Effect")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+reduced\s+Movement\s+Speed\s+Penalty\s+from\s+using\s+Skills", re.I),
+        lambda m: [("movement_speed", float(m.group(1)) * 0.5, f"-{m.group(1)}% Move Penalty")],
     ),
     # More / Increased Spell, Attack, Elemental, Damage Types
     (
@@ -157,6 +479,19 @@ _PATTERNS: list[tuple[re.Pattern[str], Any]] = [
     (
         re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:maximum\s+)?Energy\s+Shield", re.I),
         lambda m: [("energy_shield", float(m.group(1)) * 3.5, f"+{float(m.group(1)):g}% ES")],
+    ),
+    # Hybrid PoE 2 1.0 Defences (Armour+Evasion, Evasion+ES, Armour+ES)
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Armour\s+and\s+Evasion(?:\s+Rating)?", re.I),
+        lambda m: [("armour", float(m.group(1)) * 1.1, f"+{m.group(1)}% Arm/Eva"), ("evasion", float(m.group(1)) * 1.1, "")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Evasion(?:\s+Rating)?\s+and\s+(?:maximum\s+)?Energy\s+Shield", re.I),
+        lambda m: [("evasion", float(m.group(1)) * 1.1, f"+{m.group(1)}% Eva/ES"), ("energy_shield", float(m.group(1)) * 2.2, "")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Armour\s+and\s+(?:maximum\s+)?Energy\s+Shield", re.I),
+        lambda m: [("armour", float(m.group(1)) * 1.1, f"+{m.group(1)}% Arm/ES"), ("energy_shield", float(m.group(1)) * 2.2, "")],
     ),
     (
         re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Armour,\s*Evasion\s+and\s+Energy\s+Shield", re.I),
@@ -240,7 +575,7 @@ _PATTERNS: list[tuple[re.Pattern[str], Any]] = [
     # Generic increased damage
     (
         re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Damage$", re.I),
-        lambda m: [("elemental_damage", float(m.group(1)) * 0.9, f"+{float(m.group(1)):g}% Damage")],
+        lambda m: [("generic_damage", float(m.group(1)), f"+{float(m.group(1)):g}% Damage")],
     ),
 ]
 
@@ -270,7 +605,9 @@ def score_stat_lines(
     defense = 0.0
     utility = 0.0
     reasons: list[tuple[float, str]] = []
-    is_minion = archetype == "minion"
+    is_minion = archetype in ("minion", "all")
+    is_totem = archetype in ("totem", "all")
+    is_shapeshift = archetype in ("shapeshift", "all")
 
     for raw in stat_lines or ():
         if not isinstance(raw, str) or not raw.strip():
@@ -280,19 +617,23 @@ def score_stat_lines(
 
         # Ignore minion/companion/ally-only stats for non-minion builds.
         if not is_minion and any(
-            kw in low for kw in ("minions have", "minions deal", "companions have", "companions deal", "while your companion", "allies in your presence", "totems have", "totems deal")
+            kw in low for kw in ("minions have", "minions deal", "companions have", "companions deal", "while your companion", "allies in your presence")
         ):
             continue
+        if not is_totem and any(kw in low for kw in ("totems have", "totems deal")):
+            continue
         # Ignore niche / incompatible conditional stats that inflate passive scores artificially.
-        if any(kw in low for kw in (
-            "while shapeshifted",
+        niche_kws = [
             "per curse on you",
             "with spells that cost life",
             "if a minion has been killed",
             "while parrying",
             "successfully parrying",
             "exited your presence",
-        )):
+        ]
+        if not is_shapeshift:
+            niche_kws.append("while shapeshifted")
+        if any(kw in low for kw in niche_kws):
             continue
         if "while wielding a martial weapon" in low and float(stat_weights.get("spell_damage", 0.0)) > float(stat_weights.get("attack_damage", 0.0)):
             continue
@@ -316,7 +657,7 @@ def score_stat_lines(
             scale *= 0.55
         elif "if you haven't dealt a critical hit recently" in low:
             scale *= 0.25
-        if "reduced " in low and "reduced mana cost" not in low and "reduced flask" not in low and "reduced attribute" not in low:
+        if "reduced " in low and "reduced mana cost" not in low and "reduced flask" not in low and "reduced attribute" not in low and "reduced slowing" not in low and "reduced movement speed penalty" not in low and "reduced effect of" not in low and "reduced magnitude of" not in low:
             scale *= -1.0
 
         for pattern, extractor in _PATTERNS:
@@ -345,7 +686,19 @@ def score_stat_lines(
                             continue
                         if "shock" in g0 and float(stat_weights.get("lightning_damage", 0.0)) < 0.5:
                             continue
-                    weight = float(stat_weights.get(bucket, 0.0))
+                    if bucket == "generic_damage":
+                        weight = float(
+                            stat_weights.get("generic_damage", 0.0)
+                            or max(
+                                float(stat_weights.get("elemental_damage", 0.0)),
+                                float(stat_weights.get("spell_damage", 0.0)) * 0.85,
+                                float(stat_weights.get("attack_damage", 0.0)) * 0.85,
+                                float(stat_weights.get("physical_damage", 0.0)) * 0.85,
+                                float(stat_weights.get("chaos_damage", 0.0)) * 0.85,
+                            )
+                        )
+                    else:
+                        weight = float(stat_weights.get(bucket, 0.0))
                     if weight == 0.0 or amount == 0.0:
                         continue
                     pts = amount * weight * scale * sign

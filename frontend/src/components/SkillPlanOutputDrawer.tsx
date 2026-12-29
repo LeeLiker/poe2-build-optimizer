@@ -194,7 +194,11 @@ export function SkillPlanOutputDrawer({
               {plan.optimization_summary?.pob_optimized ? (
                 <span className="planner-output-pob-pill" title={`PoB2 auto-optimized (${plan.optimization_summary.swaps_applied} swaps applied in ${plan.optimization_summary.rounds} rounds)`}>
                   {plan.optimization_summary.swaps_applied > 0
-                    ? `Auto-Optimized +${plan.optimization_summary.dps_gain_pct.toFixed(1)}%`
+                    ? `Auto-Opt ${plan.optimization_summary.dps_gain_pct >= 0 ? "+" : ""}${plan.optimization_summary.dps_gain_pct.toFixed(1)}% DPS${
+                        plan.optimization_summary.ehp_gain_pct != null && Math.abs(plan.optimization_summary.ehp_gain_pct) >= 0.1
+                          ? ` · ${plan.optimization_summary.ehp_gain_pct >= 0 ? "+" : ""}${plan.optimization_summary.ehp_gain_pct.toFixed(1)}% EHP`
+                          : ""
+                      }`
                     : "PoB2 Optimal ✓"}
                 </span>
               ) : (

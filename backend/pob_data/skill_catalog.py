@@ -85,8 +85,8 @@ def _parse_skills_dir(skills_dir: Path) -> tuple[dict[str, dict], dict[str, dict
         text = lua_file.read_text(encoding="utf-8", errors="ignore")
         matches = list(_SKILL_BLOCK_RE.finditer(text))
         for i, m in enumerate(matches):
-            end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
-            body = text[m.end():min(end, m.end() + 12000)]
+            brace_pos = text.find("{", m.end() - 1)
+            body = _brace_body(text, brace_pos) if brace_pos != -1 else text[m.end():min(len(text), m.end() + 20000)]
             icon = _str_field(body, "icon")
             if icon.endswith(".dds"):
                 icon = icon[:-4] + ".webp"
@@ -97,14 +97,36 @@ def _parse_skills_dir(skills_dir: Path) -> tuple[dict[str, dict], dict[str, dict
             gem_family = re.findall(r'"([^"]+)"', _find_block(body, "gemFamily"))
             spirit_cost = 0
             base_crit = 0.0
-            lm = re.search(r'levels\s*=\s*\{', body)
-            if lm:
-                l1 = re.search(r'\[1\]\s*=\s*\{([^\n]*)', body[lm.end():])
+            levels_block = _find_block(body, "levels")
+            if levels_block:
+                l1 = re.search(r'\[1\]\s*=\s*\{([^\n}]*)', levels_block)
                 if l1:
                     sm = re.search(r'spiritReservationFlat\s*=\s*(\d+)', l1.group(1))
                     cm = re.search(r'critChance\s*=\s*([\d.]+)', l1.group(1))
                     spirit_cost = int(sm.group(1)) if sm else 0
                     base_crit = float(cm.group(1)) if cm else 0.0
+                if spirit_cost == 0:
+                    sm_any = re.search(r'spiritReservationFlat\s*=\s*(\d+)', levels_block)
+                    if sm_any:
+                        spirit_cost = int(sm_any.group(1))
+                if base_crit == 0.0:
+                    cm_any = re.search(r'\bcritChance\s*=\s*([\d.]+)', levels_block)
+                    if cm_any:
+                        base_crit = float(cm_any.group(1))
+            if base_crit == 0.0:
+                stat_sets_block = _find_block(body, "statSets")
+                if stat_sets_block:
+                    cm_ss = re.search(r'\bcritChance\s*=\s*([\d.]+)', stat_sets_block)
+                    if cm_ss:
+                        base_crit = float(cm_ss.group(1))
+            if spirit_cost == 0:
+                sm_body = re.search(r'spiritReservationFlat\s*=\s*(\d+)', body)
+                if sm_body:
+                    spirit_cost = int(sm_body.group(1))
+            if base_crit == 0.0:
+                cm_body = re.search(r'\bcritChance\s*=\s*([\d.]+)', body)
+                if cm_body:
+                    base_crit = float(cm_body.group(1))
             entry = {
                 "name": _str_field(body, "name", m.group(1)),
                 "icon": icon or None,

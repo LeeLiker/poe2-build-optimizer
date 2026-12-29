@@ -89,11 +89,15 @@ def _derive_dna(
     sec_tags: set[str] = set()
     for entry in kit[1:]:
         sec_tags |= {str(t).lower() for t in (entry.get("tags") or [])}
-    desc_text = " ".join((e.get("description") or "").lower() for e in kit)
-    damage_types = [
-        dt for dt in DAMAGE_ORDER
-        if dt in main_tags or dt in sec_tags or dt in desc_text
-    ]
+    # Trust PoB2 tags first (prevents description-text off-element pollution like Spark -> fire/cold).
+    damage_types = [dt for dt in DAMAGE_ORDER if dt in main_tags]
+    if not damage_types:
+        damage_types = [dt for dt in DAMAGE_ORDER if dt in sec_tags]
+    if not damage_types:
+        main_desc_l_dt = (main.get("description") or "").lower()
+        for dt in DAMAGE_ORDER:
+            if f" {dt} damage" in main_desc_l_dt or f"deals {dt}" in main_desc_l_dt or f"as {dt}" in main_desc_l_dt:
+                damage_types.append(dt)
     if not damage_types:
         damage_types = ["physical"] if delivery == "attack" else ["lightning"]
 
@@ -191,7 +195,42 @@ def _build_stat_weights(
         if "area" in mechs or "slam" in mechs:
             w["aoe"] = 1.4
     elif delivery == "minion":
-        w.update({"minion_gem_levels": 3.5, "spirit": 1.6})
+        w.update({
+            "minion_gem_levels": 3.5,
+            "minion_damage": 2.8,
+            "minion_speed": 2.4,
+            "minion_crit": 1.6,
+            "presence": 1.2,
+            "spirit": 1.8,
+        })
+    elif delivery == "totem":
+        w.update({
+            "totem_damage": 2.8,
+            "totem_speed": 2.6,
+            "attack_damage": 2.2,
+            "melee_damage": 2.0,
+            "attack_speed": 2.0,
+            "skill_speed": 2.0,
+            "aoe": 1.4,
+            "area_damage": 2.0,
+            "attack_gem_levels": 3.0,
+        })
+    if "trap" in mechs or "hazard" in set(dna.get("main_tags") or []) or "trap" in str(dna.get("main_skill_name") or "").lower():
+        w["trap_damage"] = 2.8
+        w["trap_speed"] = 2.4
+        w["trap_gem_levels"] = 3.5
+    if "slam" in mechs:
+        w["aftershock_chance"] = 2.0
+        w["stun_buildup"] = 0.8
+    if "projectile" in mechs:
+        w["projectile_speed"] = 0.8
+    if archetype == "life_evasion":
+        w["deflection"] = 0.45
+    elif archetype == "life_armour":
+        w["armour_ele"] = 0.55
+        w["life_regen"] = 0.35
+    elif archetype == "es_ci":
+        w["es_recharge"] = 0.35
 
     for dt in dts:
         w[f"{dt}_damage"] = w.get(f"{dt}_damage", 0.0) + 2.4
@@ -373,14 +412,14 @@ def _missing_links(
     if not has_curse:
         dts = set(dna["damage_types"])
         if "fire" in dts:
-            add("curse", ("Elemental Weakness", "Flammability"),
+            add("curse", ("Elemental Weakness", "Temporal Chains"),
                 "Curse that exposes fire resistance for fire damage.")
         elif "cold" in dts:
-            add("curse", ("Hypothermia", "Elemental Weakness"),
-                "Curse that chills and exposes cold targets.")
+            add("curse", ("Elemental Weakness", "Temporal Chains"),
+                "Curse that lowers cold resistance and amplifies cold damage.")
         elif "lightning" in dts:
-            add("curse", ("Conductivity", "Elemental Weakness"),
-                "Curse that shocks and exposes lightning targets.")
+            add("curse", ("Elemental Weakness", "Temporal Chains"),
+                "Curse that lowers lightning resistance and amplifies shock damage.")
         elif "chaos" in dts:
             add("curse", ("Despair",), "Chaos resistance curse for damage amp.")
         elif "physical" in dts:
@@ -520,10 +559,11 @@ def _recommend_ascendancies(
                 if n.get("ascendancy") == asc_name and n.get("is_notable")
             ]
             # Sum ONLY the Top 4 notables, capping single-notable defense inflation (e.g. 15% Life -> 360)
+            score_arch = "minion" if delivery == "minion" else ("totem" if delivery == "totem" else ("shapeshift" if is_talisman else ""))
             notable_scores: list[float] = []
             for node in notables:
                 stats = node.get("stats") or []
-                ns = min(45.0, float(score_stat_lines(stats, stat_weights)["total"]))
+                ns = min(45.0, float(score_stat_lines(stats, stat_weights, archetype=score_arch)["total"]))
                 text = ((node.get("name") or "") + " " + " ".join(stats)).lower()
                 for kw, bonus in active_kw_bonus.items():
                     if kw in text:
@@ -548,17 +588,33 @@ def _recommend_ascendancies(
                 score -= 75.0
             if asc_name_l in _CASTER_ONLY_ASCENDANCIES and delivery == "attack":
                 score -= 55.0
-            if asc_name_l == "invoker" and delivery in ("minion", "totem"):
-                score -= 60.0
+            if asc_name_l == "invoker" and delivery in ("minion", "totem", "spell"):
+                score -= 65.0
 
             # Thematic Attack / Weapon / Minion / Totem / Trap / Shapeshift bonuses
+            is_concoction = "concoction" in main_name_l
             if delivery == "attack":
-                if is_bow:
-                    if asc_name_l == "deadeye":
-                        score += 115
-                    elif asc_name_l == "pathfinder":
-                        score += 65
+                if is_concoction:
+                    if asc_name_l == "pathfinder":
+                        score += 135
+                    elif asc_name_l == "deadeye":
+                        score -= 40
                     elif asc_name_l == "invoker":
+                        score -= 45
+                elif is_bow:
+                    if is_poison or playstyle == "dot_ailment":
+                        if asc_name_l == "pathfinder":
+                            score += 135
+                        elif asc_name_l == "deadeye":
+                            score += 75
+                        elif asc_name_l == "assassin":
+                            score += 55
+                    else:
+                        if asc_name_l == "deadeye":
+                            score += 115
+                        elif asc_name_l == "pathfinder":
+                            score += 65
+                    if asc_name_l == "invoker":
                         score -= 20
                     elif asc_name_l in ("smith of kitava", "titan", "warbringer"):
                         score -= 60
@@ -682,12 +738,6 @@ def _recommend_ascendancies(
             if playstyle == "dot_ailment" and is_poison and asc_name_l == "assassin":
                 score += 32
 
-            if delivery == "minion":
-                if asc_name_l == "infernalist":
-                    score += 55
-                elif asc_name_l == "lich":
-                    score += 42
-
             # Thematic caster bonuses when delivery == "spell"
             if delivery == "spell":
                 if "fire" in dt_set:
@@ -721,6 +771,17 @@ def _recommend_ascendancies(
                         score += 30
                     elif asc_name_l == "acolyte of chayula":
                         score += 22
+                if "bone" in main_tags or (
+                    "physical" in dt_set
+                    and "plant" not in main_tags
+                    and not any(e in dt_set for e in ("fire", "cold", "lightning", "chaos"))
+                ):
+                    if asc_name_l == "blood mage":
+                        score += 95
+                    elif asc_name_l == "lich":
+                        score += 55
+                    elif asc_name_l == "oracle":
+                        score += 35
 
             # Playstyle thematic bonuses
             if playstyle == "mana_stack" and delivery == "spell":

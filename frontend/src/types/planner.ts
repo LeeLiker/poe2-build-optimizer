@@ -244,6 +244,9 @@ export interface PlannerOptimizationSummary {
   initial_dps: number;
   final_dps: number;
   dps_gain_pct: number;
+  initial_ehp?: number;
+  final_ehp?: number;
+  ehp_gain_pct?: number;
   pob_optimized: boolean;
 }
 

@@ -5,7 +5,7 @@ from backend.optimizer.profile import score_stat_lines
 from backend.optimizer.recommender import recommend_upgrades
 from backend.pob_engine import enrich_with_pob_deltas
 from backend.pob_parser import parse_build
-from backend.planner.tree_router import _GUARDED_KEYSTONES, _compute_stage_balance
+from backend.planner.tree_router import _GUARDED_KEYSTONES, _compute_stage_balance, build_stages_and_milestones
 
 
 def _build_main_adj(nodes_map: dict[str, Any]) -> dict[int, list[int]]:
@@ -45,7 +45,7 @@ def _is_connected(node_ids: set[int], adj: dict[int, list[int]]) -> bool:
     return visited == node_ids
 
 
-def _rebuild_stages_connected(
+def _rebuild_stages_connected_full(
     class_start: int,
     main_nodes_set: set[int],
     asc_nodes: list[int],
@@ -53,11 +53,16 @@ def _rebuild_stages_connected(
     target_level: int,
     prev_order: list[int] | None = None,
     adj: dict[int, list[int]] | None = None,
-) -> tuple[list[int], dict[str, Any], list[dict[str, Any]]]:
-    """
-    Rebuild progression stages while BOTH guaranteeing 100% BFS connectivity AND
-    preserving the offense-first leveling order from `prev_order` (so Lv25 stays
-    offense-first instead of scrambling back to hop-nearest ES nodes!).
+    stat_weights: dict[str, float] | None = None,
+    defense_archetype: str = "",
+    delivery: str = "",
+    weapon_reqs: list[str] | None = None,
+    mechanics: set[str] | None = None,
+    prev_asc_order: list[dict[str, Any]] | None = None,
+) -> tuple[list[int], dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Rebuild progression stages guaranteeing 100% BFS connectivity, offense-first order,
+    exact stage point caps (30/62/92), jewel socket milestones, real milestone scores,
+    and synced ascendancy_order.
     """
     if adj is None:
         adj = _build_main_adj(nodes_map)
@@ -68,7 +73,6 @@ def _rebuild_stages_connected(
         ordered_main.append(class_start)
         frontier: set[int] = {nb for nb in adj.get(class_start, []) if nb in main_nodes_set and nb not in placed}
         while frontier:
-            # Prefer earliest node from prev_order (preserves offense-first Lv25!), fallback to newly added nodes.
             best = min(frontier, key=lambda n: (rank_map.get(n, 10_000_000), n))
             frontier.remove(best)
             placed.add(best)
@@ -76,79 +80,56 @@ def _rebuild_stages_connected(
             for nb in adj.get(best, []):
                 if nb in main_nodes_set and nb not in placed:
                     frontier.add(nb)
-        # Safety append for any rare remaining nodes
         for n in sorted(main_nodes_set - placed):
             ordered_main.append(n)
     else:
         ordered_main = sorted(main_nodes_set)
 
-    # Build stages
-    def _make_stage(m: list[int], a: list[int]) -> dict[str, Any]:
-        return {
-            "main_nodes": m,
-            "ascendancy_nodes": a,
-            "all_nodes": m + a,
-            "main_points": max(0, len(m) - 1),
-            "ascendancy_points": min(8, max(0, len(a) - 1)),
-        }
+    stages, milestones, ascendancy_order = build_stages_and_milestones(
+        ordered_main=ordered_main,
+        asc_order=asc_nodes,
+        nodes_map=nodes_map,
+        stat_weights=stat_weights or {},
+        defense_archetype=defense_archetype,
+        delivery=delivery,
+        weapon_reqs=weapon_reqs,
+        mechanics=mechanics,
+        prev_asc_order=prev_asc_order,
+    )
+    return ordered_main, stages, milestones, ascendancy_order
 
-    stages: dict[str, Any] = {
-        "lv25": _make_stage(ordered_main[:min(30, len(ordered_main))], asc_nodes[:min(3, len(asc_nodes))]),
-        "lv50": _make_stage(ordered_main[:min(62, len(ordered_main))], asc_nodes[:min(5, len(asc_nodes))]),
-        "lv75": _make_stage(ordered_main[:min(92, len(ordered_main))], asc_nodes[:min(7, len(asc_nodes))]),
-        "lv95": _make_stage(ordered_main, list(asc_nodes)),
-    }
 
-    # Build milestones for notable/keystone nodes
-    stage_keys = ["lv25", "lv50", "lv75", "lv95"]
-    stage_thresholds = [
-        min(30, len(ordered_main)),
-        min(62, len(ordered_main)),
-        min(92, len(ordered_main)),
-        len(ordered_main),
-    ]
-
-    milestones: list[dict[str, Any]] = []
-    for idx, nid in enumerate(ordered_main):
-        nd = nodes_map.get(str(nid)) or {}
-        if nd.get("is_keystone") or nd.get("is_notable") or nd.get("notable"):
-            # Determine earliest stage this node falls into
-            stage_key = "lv95"
-            for si, sk in enumerate(stage_keys):
-                if idx < stage_thresholds[si]:
-                    stage_key = sk
-                    break
-            milestones.append({
-                "node_id": nid,
-                "name": nd.get("name", ""),
-                "kind": "keystone" if nd.get("is_keystone") else "notable",
-                "stage": stage_key,
-                "stats": list(nd.get("stats") or []),
-                "score": 0,
-            })
-
-    # Preserve ascendancy milestones (skip asc_nodes[0] which is asc_root)
-    if len(asc_nodes) > 1:
-        for asc_idx, nid in enumerate(asc_nodes[1:], start=1):
-            nd = nodes_map.get(str(nid)) or {}
-            if nd.get("is_notable") or nd.get("notable"):
-                if asc_idx < 3:
-                    asc_stage_key = "lv25"
-                elif asc_idx < 5:
-                    asc_stage_key = "lv50"
-                elif asc_idx < 7:
-                    asc_stage_key = "lv75"
-                else:
-                    asc_stage_key = "lv95"
-                milestones.append({
-                    "node_id": nid,
-                    "name": nd.get("name", ""),
-                    "kind": "ascendancy",
-                    "stage": asc_stage_key,
-                    "stats": list(nd.get("stats") or []),
-                    "score": 0,
-                })
-
+def _rebuild_stages_connected(
+    class_start: int,
+    main_nodes_set: set[int],
+    asc_nodes: list[int],
+    nodes_map: dict[str, Any],
+    target_level: int,
+    prev_order: list[int] | None = None,
+    adj: dict[int, list[int]] | None = None,
+    stat_weights: dict[str, float] | None = None,
+    defense_archetype: str = "",
+    delivery: str = "",
+    weapon_reqs: list[str] | None = None,
+    mechanics: set[str] | None = None,
+    prev_asc_order: list[dict[str, Any]] | None = None,
+) -> tuple[list[int], dict[str, Any], list[dict[str, Any]]]:
+    """Backwards-compatible 3-tuple wrapper around _rebuild_stages_connected_full."""
+    ordered_main, stages, milestones, _ = _rebuild_stages_connected_full(
+        class_start=class_start,
+        main_nodes_set=main_nodes_set,
+        asc_nodes=asc_nodes,
+        nodes_map=nodes_map,
+        target_level=target_level,
+        prev_order=prev_order,
+        adj=adj,
+        stat_weights=stat_weights,
+        defense_archetype=defense_archetype,
+        delivery=delivery,
+        weapon_reqs=weapon_reqs,
+        mechanics=mechanics,
+        prev_asc_order=prev_asc_order,
+    )
     return ordered_main, stages, milestones
 
 
@@ -163,7 +144,7 @@ def refine_route_with_pob2(
     engine: Any,
     xml_builder: Any,
     mode: str = "balanced",
-    max_rounds: int = 3,
+    max_rounds: int = 6,
 ) -> dict[str, Any]:
     """
     PoB2-verified auto-optimization loop that refines a Skill Planner's passive route
@@ -248,16 +229,24 @@ def refine_route_with_pob2(
 
     prev_order: list[int] = [int(x) for x in (route.get("allocated_nodes") or [])]
     stat_weights = dict((dna_result.get("dna") or {}).get("stat_weights") or {})
+    delivery = str(dna.get("delivery") or "").lower()
+    weapon_reqs = list(dna.get("weapon_requirements") or main_skill_entry.get("weapon_requirements") or [])
+    mechanics_set = {str(m).lower() for m in (dna.get("mechanics") or [])}
+    score_arch = "minion" if delivery == "minion" else ("totem" if delivery == "totem" else ("shapeshift" if any("talisman" in str(w).lower() for w in weapon_reqs) else ""))
+    prev_asc_order = list(route.get("ascendancy_order") or [])
     for r in range(1, max_rounds + 1):
         # Rebuild cur_route with current_main preserving offense-first progression order
         cur_route = dict(route)
-        ordered_main, stages, milestones = _rebuild_stages_connected(
-            class_start, current_main, asc_nodes, nodes_map, 95, prev_order=prev_order, adj=adj
+        ordered_main, stages, milestones, asc_ord_cur = _rebuild_stages_connected_full(
+            class_start, current_main, asc_nodes, nodes_map, 95, prev_order=prev_order, adj=adj,
+            stat_weights=stat_weights, defense_archetype=def_arch, delivery=delivery,
+            weapon_reqs=weapon_reqs, mechanics=mechanics_set, prev_asc_order=prev_asc_order,
         )
         prev_order = ordered_main
         cur_route["allocated_nodes"] = ordered_main
         cur_route["stages"] = stages
         cur_route["milestones"] = milestones
+        cur_route["ascendancy_order"] = asc_ord_cur
 
         xml = xml_builder(cur_route)
         parsed = parse_build(xml)
@@ -309,7 +298,7 @@ def refine_route_with_pob2(
                 for did in drop_ids:
                     dnd = nodes_map.get(str(did)) or {}
                     if dnd.get("is_notable") or dnd.get("is_keystone"):
-                        d_res = score_stat_lines(dnd.get("stats") or [], stat_weights)
+                        d_res = score_stat_lines(dnd.get("stats") or [], stat_weights, archetype=score_arch)
                         if float(d_res["defense"]) > 0 and float(d_res["offense"]) <= float(d_res["defense"]) * 0.35:
                             drops_pure_def = True
                             break
@@ -353,121 +342,137 @@ def refine_route_with_pob2(
         if swap_found:
             continue
 
-        # Fallback: try best passive_addition
+        # Fallback: try top passive_additions (sorted by gain) instead of giving up on #1 alone!
         fallback_found = False
-        best_addition = None
-        best_gain = 0.0
-
+        candidate_additions: list[tuple[float, dict[str, Any]]] = []
         for ad in (opt.get("passive_additions") or []):
             gain = _score_gain(ad)
             pts = int(ad.get("points_needed") or ad.get("pts") or ad.get("passive_points") or 1)
-            if gain <= 1.0 or pts > 3:
+            if gain <= 0.5 or pts > 4:
                 continue
-
-            add_ids = {int(x) for x in (ad.get("path_node_ids") or ad.get("node_ids") or [ad.get("node_id")])}
-            # Check validity
+            add_ids_chk = {int(x) for x in (ad.get("path_node_ids") or ad.get("node_ids") or [ad.get("node_id")])}
             valid = True
-            for nid in add_ids:
-                if nid in excluded_set:
+            for nid in add_ids_chk:
+                if nid in excluded_set or not _allowed_keystone(nid) or (nodes_map.get(str(nid)) or {}).get("ascendancy"):
                     valid = False
                     break
-                if not _allowed_keystone(nid):
-                    valid = False
-                    break
-                if (nodes_map.get(str(nid)) or {}).get("ascendancy"):
-                    valid = False
-                    break
-            if not valid:
+            if valid:
+                candidate_additions.append((gain, ad))
+
+        candidate_additions.sort(key=lambda x: x[0], reverse=True)
+
+        # Build prioritized leaf-safe removal pool: optimizer removals first, then zero-impact small nodes
+        removal_candidates: list[int] = []
+        seen_rem: set[int] = set()
+        for rem in (opt.get("passive_removals") or []):
+            rid = int(rem.get("node_id") or rem.get("id") or 0)
+            if rid == 0 or rid == class_start or rid in pinned_set or rid in seen_rem:
                 continue
+            if mode != "dps" and stat_weights:
+                rnd = nodes_map.get(str(rid)) or {}
+                if rnd.get("is_notable") or rnd.get("is_keystone"):
+                    r_res = score_stat_lines(rnd.get("stats") or [], stat_weights, archetype=score_arch)
+                    if float(r_res["defense"]) > 0 and float(r_res["offense"]) <= float(r_res["defense"]) * 0.35:
+                        continue
+            seen_rem.add(rid)
+            removal_candidates.append(rid)
 
-            if gain > best_gain:
-                best_gain = gain
-                best_addition = ad
+        # Append low-scoring non-notable small nodes as iterative peel candidates
+        small_peel: list[tuple[float, int]] = []
+        for nid in current_main:
+            if nid == class_start or nid in pinned_set or nid in seen_rem:
+                continue
+            rnd = nodes_map.get(str(nid)) or {}
+            if rnd.get("is_notable") or rnd.get("is_keystone") or rnd.get("is_jewel_socket"):
+                continue
+            s_tot = float(score_stat_lines(rnd.get("stats") or [], stat_weights, archetype=score_arch)["total"]) if stat_weights else 0.0
+            small_peel.append((s_tot, nid))
+        small_peel.sort(key=lambda x: x[0])
+        for _, nid in small_peel[:24]:
+            removal_candidates.append(nid)
 
-        if best_addition is not None:
-            add_ids = {int(x) for x in (best_addition.get("path_node_ids") or best_addition.get("node_ids") or [best_addition.get("node_id")])}
-            pts = int(best_addition.get("points_needed") or best_addition.get("pts") or best_addition.get("passive_points") or 1)
+        for _, cand_add in candidate_additions[:4]:
+            add_ids = {int(x) for x in (cand_add.get("path_node_ids") or cand_add.get("node_ids") or [cand_add.get("node_id")])}
+            new_only = add_ids - current_main
+            pts = len(new_only) if new_only else int(cand_add.get("points_needed") or 1)
 
-            # Find pts leaf-safe non-pinned, non-start (and non-pure-defense in balanced/defense mode) nodes
-            removal_candidates: list[int] = []
-            for rem in (opt.get("passive_removals") or []):
-                rid = int(rem.get("node_id") or rem.get("id") or 0)
-                if rid == 0 or rid == class_start or rid in pinned_set:
-                    continue
-                if mode != "dps" and stat_weights:
-                    rnd = nodes_map.get(str(rid)) or {}
-                    if rnd.get("is_notable") or rnd.get("is_keystone"):
-                        r_res = score_stat_lines(rnd.get("stats") or [], stat_weights)
-                        if float(r_res["defense"]) > 0 and float(r_res["offense"]) <= float(r_res["defense"]) * 0.35:
-                            continue
-                removal_candidates.append(rid)
-
-            cand_main = set(current_main)
+            # Iterative branch-peeling: removing leaf A may unlock leaf B on the next pass!
+            cand_main = set(current_main) | add_ids
             removed_count = 0
-            for rid in removal_candidates:
-                if removed_count >= pts:
+            while removed_count < pts:
+                peeled_one = False
+                for rid in removal_candidates:
+                    if rid not in cand_main or rid in add_ids:
+                        continue
+                    test_main = cand_main - {rid}
+                    if _is_connected(test_main, adj):
+                        cand_main = test_main
+                        removed_count += 1
+                        peeled_one = True
+                        break
+                if not peeled_one:
                     break
-                if rid not in cand_main:
-                    continue
-                test_main = (cand_main - {rid}) | add_ids
-                if _is_connected(test_main, adj):
-                    cand_main = test_main
-                    removed_count += 1
 
-            if removed_count >= pts:
-                # Build candidate and evaluate
-                cand_route = dict(route)
-                cand_route["allocated_nodes"] = sorted(cand_main)
-                cand_ordered, cand_stages, cand_milestones = _rebuild_stages_connected(
-                    class_start, cand_main, asc_nodes, nodes_map, 95
-                )
-                cand_route["stages"] = cand_stages
-                cand_route["milestones"] = cand_milestones
-                cand_xml = xml_builder(cand_route)
-
-                try:
-                    cand_eval = engine.evaluate(cand_xml, {})
-                    cand_base = (cand_eval or {}).get("baseline") if isinstance(cand_eval, dict) else {}
-                    cand_dps = float((cand_base or {}).get("dps") or 0.0)
-
-                    # Check improvement respecting optimization mode (never cannibalize EHP in balanced/defense mode!)
-                    current_dps = float((final_baseline or {}).get("dps") or 0.0)
-                    current_ehp = float((final_baseline or {}).get("ehp") or 0.0)
-                    cand_ehp = float((cand_base or {}).get("ehp") or 0.0)
-                    dps_pct = ((cand_dps - current_dps) / current_dps * 100.0) if current_dps > 0 else 0.0
-                    ehp_pct = ((cand_ehp - current_ehp) / current_ehp * 100.0) if current_ehp > 0 else 0.0
-                    if mode == "dps":
-                        improved = dps_pct > 0.2
-                    elif mode == "defense":
-                        improved = ehp_pct > 0.2 and dps_pct >= -1.0
-                    else:
-                        improved = (dps_pct + 0.8 * ehp_pct) > 0.3 and ehp_pct >= -0.5
-                    if improved:
-                        current_main = cand_main
-                        swaps_applied += 1
-                        fallback_found = True
-                except Exception:
-                    pass
-
-            if fallback_found:
+            if removed_count < pts:
                 continue
+
+            cand_route = dict(route)
+            cand_route["allocated_nodes"] = sorted(cand_main)
+            cand_ordered, cand_stages, cand_milestones, _ = _rebuild_stages_connected_full(
+                class_start, cand_main, asc_nodes, nodes_map, 95,
+                stat_weights=stat_weights, defense_archetype=def_arch, delivery=delivery,
+                weapon_reqs=weapon_reqs, mechanics=mechanics_set, prev_asc_order=prev_asc_order,
+            )
+            cand_route["allocated_nodes"] = cand_ordered
+            cand_route["stages"] = cand_stages
+            cand_route["milestones"] = cand_milestones
+            cand_xml = xml_builder(cand_route)
+
+            try:
+                cand_eval = engine.evaluate(cand_xml, {})
+                cand_base = (cand_eval or {}).get("baseline") if isinstance(cand_eval, dict) else {}
+                cand_dps = float((cand_base or {}).get("dps") or 0.0)
+                current_dps = float((final_baseline or {}).get("dps") or 0.0)
+                current_ehp = float((final_baseline or {}).get("ehp") or 0.0)
+                cand_ehp = float((cand_base or {}).get("ehp") or 0.0)
+                dps_pct = ((cand_dps - current_dps) / current_dps * 100.0) if current_dps > 0 else 0.0
+                ehp_pct = ((cand_ehp - current_ehp) / current_ehp * 100.0) if current_ehp > 0 else 0.0
+                if mode == "dps":
+                    improved = dps_pct > 0.2
+                elif mode == "defense":
+                    improved = ehp_pct > 0.2 and dps_pct >= -1.0
+                else:
+                    min_ehp = -2.0 if dps_pct >= 3.0 else -0.5
+                    improved = (dps_pct + 0.8 * ehp_pct) > 0.3 and ehp_pct >= min_ehp
+                if improved:
+                    current_main = cand_main
+                    swaps_applied += 1
+                    fallback_found = True
+                    break
+            except Exception:
+                pass
+
+        if fallback_found:
+            continue
 
         # Nothing improved, break
         break
 
     # Step 8: Rebuild final route preserving offense-first progression order + stage_balance
-    ordered_main, stages, milestones = _rebuild_stages_connected(
-        class_start, current_main, asc_nodes, nodes_map, 95, prev_order=prev_order, adj=adj
+    ordered_main, stages, milestones, final_asc_order = _rebuild_stages_connected_full(
+        class_start, current_main, asc_nodes, nodes_map, 95, prev_order=prev_order, adj=adj,
+        stat_weights=stat_weights, defense_archetype=def_arch, delivery=delivery,
+        weapon_reqs=weapon_reqs, mechanics=mechanics_set, prev_asc_order=prev_asc_order,
     )
     updated_route = dict(route)
     updated_route["allocated_nodes"] = ordered_main
     updated_route["ascendancy_nodes"] = list(asc_nodes)
     updated_route["ascendancy_points_used"] = max(0, len(asc_nodes) - 1)
-    updated_route["ascendancy_order"] = list(route.get("ascendancy_order") or [])
+    updated_route["ascendancy_order"] = final_asc_order
     updated_route["stages"] = stages
     updated_route["milestones"] = milestones
     updated_route["stage_balance"] = {
-        st_key: _compute_stage_balance(st_val["main_nodes"], nodes_map, stat_weights, class_start)
+        st_key: _compute_stage_balance(st_val["main_nodes"], nodes_map, stat_weights, class_start, archetype=score_arch)
         for st_key, st_val in stages.items()
     }
     final_xml = xml_builder(updated_route)
@@ -490,6 +495,12 @@ def refine_route_with_pob2(
     else:
         dps_gain_pct = 0.0
 
+    final_ehp_val = float((final_baseline or {}).get("ehp") or 0.0)
+    if initial_ehp > 0:
+        ehp_gain_pct = round(((final_ehp_val - initial_ehp) / initial_ehp * 100.0), 2)
+    else:
+        ehp_gain_pct = 0.0
+
     return {
         "route": updated_route,
         "xml": final_xml,
@@ -500,6 +511,9 @@ def refine_route_with_pob2(
             "initial_dps": round(initial_dps, 1),
             "final_dps": round(final_dps_val, 1),
             "dps_gain_pct": dps_gain_pct,
+            "initial_ehp": round(initial_ehp, 1),
+            "final_ehp": round(final_ehp_val, 1),
+            "ehp_gain_pct": ehp_gain_pct,
             "pob_optimized": True,
         },
     }
