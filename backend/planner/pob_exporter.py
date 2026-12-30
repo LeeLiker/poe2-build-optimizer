@@ -12,7 +12,7 @@ from typing import Any, Callable
 
 from backend.optimizer.profile import score_stat_lines
 from backend.planner.skill_dna import analyze_skill_kit
-from backend.planner.tree_router import build_passive_route
+from backend.planner.tree_router import _node_mismatched_weapon, build_passive_route
 from backend.trade_links import build_trade_url
 _build_trade_url = build_trade_url
 
@@ -253,11 +253,113 @@ def _resolve_class_ids(
 # build_pob2_xml
 # ---------------------------------------------------------------------------
 
+def _lookup_rune_stats(
+    runes_data: list[dict[str, Any]] | None,
+    rune_name: str,
+    slot_keys: tuple[str, ...],
+) -> list[str]:
+    """Return exact verbatim stats for a rune/soul core from compiled runes.json."""
+    target_l = rune_name.strip().lower()
+    if runes_data:
+        for sk in slot_keys:
+            for r in runes_data:
+                if (
+                    str(r.get("name") or "").strip().lower() == target_l
+                    and str(r.get("slot") or "").strip().lower() == sk
+                ):
+                    st = [str(x) for x in (r.get("stats") or []) if str(x).strip()]
+                    if st:
+                        return st
+    _VERBATIM_FALLBACK: dict[tuple[str, str], list[str]] = {
+        ("perfect desert rune", "wand"): ["Gain 18% of Damage as Extra Fire Damage"],
+        ("perfect glacial rune", "wand"): ["Gain 18% of Damage as Extra Cold Damage"],
+        ("perfect storm rune", "wand"): ["Gain 18% of Damage as Extra Lightning Damage"],
+        ("perfect iron rune", "wand"): ["60% increased Spell Damage"],
+        ("greater desert rune", "wand"): ["Gain 16% of Damage as Extra Fire Damage"],
+        ("greater glacial rune", "wand"): ["Gain 16% of Damage as Extra Cold Damage"],
+        ("greater storm rune", "wand"): ["Gain 16% of Damage as Extra Lightning Damage"],
+        ("greater iron rune", "wand"): ["50% increased Spell Damage"],
+        ("desert rune", "wand"): ["Gain 14% of Damage as Extra Fire Damage"],
+        ("glacial rune", "wand"): ["Gain 14% of Damage as Extra Cold Damage"],
+        ("storm rune", "wand"): ["Gain 14% of Damage as Extra Lightning Damage"],
+        ("iron rune", "wand"): ["40% increased Spell Damage"],
+        ("lesser iron rune", "wand"): ["25% increased Spell Damage"],
+        ("perfect iron rune", "weapon"): ["20% increased Physical Damage"],
+        ("greater iron rune", "weapon"): ["18% increased Physical Damage"],
+        ("iron rune", "weapon"): ["16% increased Physical Damage"],
+        ("lesser iron rune", "weapon"): ["14% increased Physical Damage"],
+        ("perfect iron rune", "armour"): ["20% increased Armour, Evasion and Energy Shield"],
+        ("greater iron rune", "armour"): ["18% increased Armour, Evasion and Energy Shield"],
+        ("iron rune", "armour"): ["16% increased Armour, Evasion and Energy Shield"],
+        ("lesser iron rune", "armour"): ["14% increased Armour, Evasion and Energy Shield"],
+        ("soul core of tacati", "armour"): ["+13% to Chaos Resistance"],
+        ("soul core of citaqualotl", "armour"): ["+6% to all Elemental Resistances"],
+        ("atmohua's soul core of retreat", "focus"): ["30% increased Energy Shield from Equipped Body Armour"],
+        ("owl idol", "focus"): ["12% increased Cooldown Recovery Rate"],
+        ("ancient rune of the horde", "sceptre"): ["Minions have 8% increased Attack and Cast Speed"],
+        ("soul core of ticaba", "shield"): ["Hits against you have 50% reduced Critical Damage Bonus"],
+    }
+    for sk in slot_keys:
+        if (target_l, sk) in _VERBATIM_FALLBACK:
+            return list(_VERBATIM_FALLBACK[(target_l, sk)])
+    return []
+
+
+def _pick_slot_runes(
+    kind: str,
+    count: int,
+    target_level: int,
+    primary_ele: str,
+    runes_data: list[dict[str, Any]] | None,
+) -> list[tuple[str, list[str]]]:
+    """Select authentic PoE 2 runes/soul cores filling all `count` sockets on an item."""
+    if count <= 0:
+        return []
+    if target_level >= 50:
+        tier = "Perfect "
+    elif target_level >= 30:
+        tier = "Greater "
+    elif target_level >= 15:
+        tier = ""
+    else:
+        tier = "Lesser "
+
+    if kind == "wand":
+        ele_map = {"fire": "Desert Rune", "cold": "Glacial Rune", "lightning": "Storm Rune"}
+        rname = f"{tier}{ele_map[primary_ele]}" if primary_ele in ele_map else f"{tier}Iron Rune"
+        slot_keys = ("wand", "staff")
+    elif kind == "sceptre":
+        rname = "Ancient Rune of the Horde" if target_level >= 30 else f"{tier}Iron Rune"
+        slot_keys = ("sceptre", "wand", "weapon")
+    elif kind == "attack_weapon":
+        rname = f"{tier}Iron Rune"
+        slot_keys = ("weapon",)
+    elif kind == "focus":
+        rname = "Atmohua's Soul Core of Retreat" if target_level >= 50 else "Owl Idol"
+        slot_keys = ("focus",)
+    elif kind == "shield":
+        rname = "Soul Core of Ticaba"
+        slot_keys = ("shield", "tower shield", "buckler", "armour")
+    elif kind == "body_armour":
+        rname = "Soul Core of Tacati"
+        slot_keys = ("armour",)
+    else:
+        rname = f"{tier}Iron Rune"
+        slot_keys = ("armour",)
+
+    stats = _lookup_rune_stats(runes_data, rname, slot_keys)
+    if not stats:
+        return []
+    return [(rname, stats) for _ in range(count)]
+
+
 def _build_starter_gear_xml(
     class_name: str,
     main_skill_entry: dict[str, Any],
     dna: dict[str, Any] | None = None,
     anoint_name: str | None = None,
+    target_level: int = 80,
+    runes_data: list[dict[str, Any]] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Build realistic DNA-tailored Lv 78-80 rare starter items across all 9-10 slots."""
     dna_d = dna if isinstance(dna, dict) else {}
@@ -331,13 +433,27 @@ def _build_starter_gear_xml(
         item_set_slots.append(f'<Slot itemId="{item_id}" name="{saxutils.escape(slot_name)}"/>')
         item_id += 1
 
-    def _rare(name: str, base: str, lines: list[str], sockets: str = "", implicits: list[str] | None = None) -> str:
+    def _rare(
+        name: str,
+        base: str,
+        lines: list[str],
+        sockets: str = "",
+        implicits: list[str] | None = None,
+        runes: list[tuple[str, list[str]]] | None = None,
+    ) -> str:
         imps = implicits or []
         parts = [f"Rarity: RARE", name, base, "Item Level: 78", "Quality: 20"]
         if sockets:
             parts.append(f"Sockets: {sockets}")
+        rune_mod_lines: list[str] = []
+        if runes:
+            for r_name, r_stats in runes:
+                parts.append(f"Rune: {r_name}")
+                for rs in r_stats:
+                    rune_mod_lines.append(f"{{rune}}{rs}")
         parts.append(f"Implicits: {len(imps)}")
         parts.extend(imps)
+        parts.extend(rune_mod_lines)
         parts.extend(lines)
         return "\n".join(parts) + "\n"
 
@@ -356,6 +472,7 @@ def _build_starter_gear_xml(
             chosen_w1_base,
             [lvl_line, "75% increased Spell Damage", "18% increased Cast Speed", "+24 to Intelligence"],
             sockets="S",
+            runes=_pick_slot_runes("wand", 1, target_level, primary_ele, runes_data),
         ))
     elif is_minion:
         chosen_w1_base = "Rattling Sceptre"
@@ -364,6 +481,7 @@ def _build_starter_gear_xml(
             chosen_w1_base,
             ["+3 to Level of all Minion Skills", "55% increased Spirit", "Allies in your Presence deal 45% increased Damage"],
             sockets="S",
+            runes=_pick_slot_runes("sceptre", 1, target_level, primary_ele, runes_data),
         ))
     else:
         base_name = _STARTER_RARE_WEAPON_MAP.get(preferred_req, "Gemini Bow" if is_bow else "Massive Greathammer")
@@ -371,12 +489,14 @@ def _build_starter_gear_xml(
             base_name = "Gemini Bow"
         chosen_w1_base = base_name
         is_two_handed = is_two_handed or (chosen_w1_base in _TWO_HAND_STARTER_BASES)
-        w1_sockets = "S" if (is_dual_dagger_claw or is_dual_sword or is_shield_skill or is_spear) else "S S"
+        w1_sock_n = 1 if (is_dual_dagger_claw or is_dual_sword or is_shield_skill or is_spear) else 2
+        w1_sockets = " ".join(["S"] * w1_sock_n)
         _add_slot("Weapon 1", _rare(
             "Starter Blueprint",
             base_name,
             ["135% increased Physical Damage", "Adds 42 to 78 Physical Damage", "18% increased Attack Speed", "+2.5% to Critical Hit Chance"],
             sockets=w1_sockets,
+            runes=_pick_slot_runes("attack_weapon", w1_sock_n, target_level, primary_ele, runes_data),
         ))
 
     # Re-confirm 2H status from chosen base so a 2H weapon NEVER receives a Shield/Off-hand.
@@ -392,6 +512,7 @@ def _build_starter_gear_xml(
             "Tasalian Focus",
             ["+2 to Level of all Spell Skills", "55% increased Spell Damage", "14% increased Cast Speed", "+75 to maximum Energy Shield", "65% increased Energy Shield", "+24% to Fire Resistance"],
             sockets="S",
+            runes=_pick_slot_runes("focus", 1, target_level, primary_ele, runes_data),
         ))
     elif is_minion:
         _add_slot("Weapon 2", _rare(
@@ -399,6 +520,7 @@ def _build_starter_gear_xml(
             "Antler Focus",
             ["+75 to maximum Energy Shield", "65% increased Energy Shield", "+30 to Spirit", "+24% to Fire Resistance", "+24% to Cold Resistance"],
             sockets="S",
+            runes=_pick_slot_runes("focus", 1, target_level, primary_ele, runes_data),
         ))
     elif is_bow:
         _add_slot("Weapon 2", _rare(
@@ -415,6 +537,7 @@ def _build_starter_gear_xml(
             off_base,
             ["135% increased Physical Damage", "Adds 36 to 68 Physical Damage", "16% increased Attack Speed", "+2.0% to Critical Hit Chance"],
             sockets="S",
+            runes=_pick_slot_runes("attack_weapon", 1, target_level, primary_ele, runes_data),
         ))
     elif is_buckler_targe or (is_spear and is_ev):
         _add_slot("Weapon 2", _rare(
@@ -422,6 +545,7 @@ def _build_starter_gear_xml(
             "Desert Buckler",
             ["+75 to maximum Life", "65% increased Evasion Rating", "+22% to all Elemental Resistances", "+25 to Dexterity"],
             sockets="S",
+            runes=_pick_slot_runes("shield", 1, target_level, primary_ele, runes_data),
         ))
     else:
         _add_slot("Weapon 2", _rare(
@@ -429,6 +553,7 @@ def _build_starter_gear_xml(
             "Tawhoan Tower Shield",
             ["+75 to maximum Life", "65% increased Armour", "+22% to all Elemental Resistances", "+25 to Strength"],
             sockets="S",
+            runes=_pick_slot_runes("shield", 1, target_level, primary_ele, runes_data),
         ))
 
     # Armour pieces tailored to defense archetype
@@ -449,6 +574,7 @@ def _build_starter_gear_xml(
         helm_base,
         _def_lines() + ["+34% to Cold Resistance", "+24 to Intelligence" if is_spell else "+24 to Strength"],
         sockets="S",
+        runes=_pick_slot_runes("armour", 1, target_level, primary_ele, runes_data),
     ))
     body_def = (
         ["+95 to maximum Energy Shield", "85% increased Energy Shield"]
@@ -460,6 +586,7 @@ def _build_starter_gear_xml(
         body_base,
         body_def + ["+36% to Fire Resistance", "+34% to Cold Resistance"],
         sockets="S S",
+        runes=_pick_slot_runes("body_armour", 2, target_level, primary_ele, runes_data),
     ))
     _add_slot("Gloves", _rare(
         "Starter Grips",
@@ -470,12 +597,14 @@ def _build_starter_gear_xml(
             "+20 to Dexterity",
         ],
         sockets="S",
+        runes=_pick_slot_runes("armour", 1, target_level, primary_ele, runes_data),
     ))
     _add_slot("Boots", _rare(
         "Starter Stride",
         boot_base,
         ["25% increased Movement Speed"] + _def_lines() + ["+32% to Fire Resistance", "+30% to Lightning Resistance"],
         sockets="S",
+        runes=_pick_slot_runes("armour", 1, target_level, primary_ele, runes_data),
     ))
 
     # Jewelry (caps elemental resistances ~75% and provides attributes/spirit)
@@ -545,6 +674,7 @@ def build_pob2_xml(
     dna: dict[str, Any] | None = None,
     anoint_name: str | None = None,
     secondary_support_map: dict[str, list[dict[str, Any]]] | None = None,
+    runes_data: list[dict[str, Any]] | None = None,
 ) -> str:
     """Produce a valid PoB2 XML string compatible with pob_parser and headless PoB2."""
     class_id, class_internal_id, ascend_id, asc_internal_id = _resolve_class_ids(
@@ -587,6 +717,8 @@ def build_pob2_xml(
             main_skill_entry=main_skill_entry,
             dna=dna,
             anoint_name=anoint_name,
+            target_level=level,
+            runes_data=runes_data,
         )
     else:
         for slot_name in (
@@ -1015,6 +1147,19 @@ def select_best_supports(
                 # NEVER return alphabetical 0% supports ("Abiding Hex") — fall back to DNA synergy picks!
                 if not strong:
                     raise RuntimeError("No positive PoB2 support deltas; using DNA synergy fallback")
+                # Penalize Elemental Focus ranking when build DNA relies on elemental ailments (Freeze/Chill/Shock/Ignite)
+                dmg_types_l = {str(d).lower() for d in (dna.get("damage_types") or [])}
+                dlv_l = str(dna.get("delivery") or "").lower()
+                ailment_reliant = bool(
+                    mechs_l.intersection({"freeze", "chill", "shock", "ignite", "ailment", "brittle", "sap", "scorch"})
+                    or dmg_types_l.intersection({"fire", "cold", "lightning"})
+                ) and dlv_l not in ("dot", "minion")
+                if ailment_reliant:
+                    strong.sort(
+                        key=lambda v: _safe_float(v.get("dps_pct"), 0.0)
+                        * (0.88 if str(v.get("name") or "").strip().lower() == "elemental focus" else 1.0),
+                        reverse=True,
+                    )
                 pool = list(strong)
                 if len(pool) < top_n:
                     pool.extend(v for v in verified if v not in pool)
@@ -1449,33 +1594,39 @@ def build_gear_blueprint(
 
         top_uniques.append(entry)
 
-    # Recommended anoints
+    # Recommended anoints (strictly filtered for weapon/delivery compatibility!)
     raw_tree_nodes = (compiled_data.get("tree") or {}).get("nodes") or {}
     tree_nodes = list(raw_tree_nodes.values()) if isinstance(raw_tree_nodes, dict) else list(raw_tree_nodes)
-    route_node_set = set(route_nodes or [])
+    route_node_set = {int(x) for x in (route_nodes or [])}
+    anoint_delivery = str(dna.get("delivery") or "").lower()
+    anoint_wreqs = list(weapon_reqs if weapon_reqs is not None else (dna.get("weapon_requirements") or []))
+    anoint_mechs = {str(m).lower() for m in (dna.get("mechanics") or [])}
     anoint_candidates: list[tuple[float, dict[str, Any]]] = []
     for node in tree_nodes:
         if not isinstance(node, dict):
             continue
         recipe = node.get("recipe")
         node_id = node.get("node_id") or node.get("id")
-        if not recipe or node_id in route_node_set:
+        if not recipe or (node_id is not None and int(node_id) in route_node_set):
             continue
-        # Check if it's a notable (has recipe)
+        n_name = str(node.get("name", node.get("label", "")) or "")
         stats = node.get("stats") or node.get("mods") or []
         if isinstance(stats, list) and stats:
+            stats_low = " ".join(str(s) for s in stats).lower()
+            if _node_mismatched_weapon(n_name.lower(), stats_low, anoint_delivery, anoint_wreqs, mechanics=anoint_mechs):
+                continue
             score = float(score_stat_lines(stats, stat_weights, archetype=score_arch)["total"])
             if score > 0:
                 anoint_candidates.append((score, {
                     "node_id": node_id,
-                    "name": node.get("name", node.get("label", "")),
+                    "name": n_name,
                     "stats": stats,
                     "recipe": recipe,
                     "score": round(score, 2),
                 }))
 
     anoint_candidates.sort(key=lambda x: x[0], reverse=True)
-    recommended_anoints = [entry for _, entry in anoint_candidates[:3]]
+    recommended_anoints = [entry for _, entry in anoint_candidates[:16]]
 
     # Recommended runes (enriched with real economy icons)
     runes: list[dict[str, Any]] = compiled_data.get("runes") or []
@@ -1713,6 +1864,7 @@ def generate_full_plan(
         for sl in secondary_links
     }
 
+    runes_data = compiled_data.get("runes") or []
     base_xml_builder = None
     if use_pob_engine and engine is not None and getattr(engine, "available", False):
         def _base_xml_builder(supps: list[dict[str, Any]]) -> str:
@@ -1727,6 +1879,7 @@ def generate_full_plan(
                 tree_data=tree_data,
                 dna=dna_result,
                 secondary_support_map=sec_support_map,
+                runes_data=runes_data,
             )
         base_xml_builder = _base_xml_builder
 
@@ -1774,6 +1927,7 @@ def generate_full_plan(
         dna=dna_result,
         anoint_name=top_anoint_name,
         secondary_support_map=sec_support_map,
+        runes_data=runes_data,
     )
 
     pob_baseline: dict[str, Any] | None = None
@@ -1795,6 +1949,7 @@ def generate_full_plan(
                     dna=dna_result,
                     anoint_name=top_anoint_name,
                     secondary_support_map=sec_support_map,
+                    runes_data=runes_data,
                 )
 
             opt_mode = "balanced"
@@ -1809,7 +1964,7 @@ def generate_full_plan(
                 engine=engine,
                 xml_builder=_route_xml_builder,
                 mode=opt_mode,
-                max_rounds=8,
+                max_rounds=10,
             )
             route = refined["route"]
             final_xml = refined["xml"]
@@ -1822,9 +1977,7 @@ def generate_full_plan(
             except Exception:
                 pob_baseline = None
 
-    export_code = encode_pob2_code(final_xml)
-
-    # 7. Refresh gear blueprint against final route nodes so anoint isn't already allocated
+    # 6. Refresh gear blueprint against final route nodes & PoB2-verify top Amulet Anoint
     route_nodes = route.get("allocated_nodes") or []
     gear_blueprint = build_gear_blueprint(
         dna_result=dna_result,
@@ -1836,6 +1989,119 @@ def generate_full_plan(
         weapon_reqs=main_skill_entry.get("weapon_requirements") or [],
         spirit_needed=spirit_needed,
     )
+
+    if use_pob_engine and engine is not None and getattr(engine, "available", False):
+        try:
+            from backend.optimizer.recommender import recommend_upgrades
+            from backend.pob_parser import parse_build
+
+            xml_no_anoint = build_pob2_xml(
+                class_name=resolved_class or "",
+                ascendancy=resolved_ascendancy or "",
+                level=target_level,
+                main_skill_entry=main_skill_entry,
+                support_entries=supports,
+                secondary_entries=secondary_entries,
+                route=route,
+                tree_data=tree_data,
+                dna=dna_result,
+                anoint_name=None,
+                secondary_support_map=sec_support_map,
+                runes_data=runes_data,
+            )
+            # Combine top blueprint candidates + ALL Optimizer anoint candidates for 100% alignment
+            cand_by_id: dict[int, dict[str, Any]] = {}
+            an_dlv = str((dna_result.get("dna") or dna_result).get("delivery") or "").lower()
+            an_wreqs = list(main_skill_entry.get("weapon_requirements") or [])
+            an_mechs = {str(m).lower() for m in ((dna_result.get("dna") or dna_result).get("mechanics") or [])}
+            for an in (gear_blueprint.get("recommended_anoints") or [])[:24]:
+                if an.get("node_id") is not None:
+                    cand_by_id[int(an["node_id"])] = dict(an)
+            parsed_no_an = parse_build(xml_no_anoint)
+            opt_an_raw = recommend_upgrades(parsed_no_an, compiled_data, economy_index, mode="balanced", max_budget_div=None, max_hops=3)
+            for an in (opt_an_raw.get("anoint_recommendations") or []):
+                nid = an.get("node_id")
+                if nid is None or int(nid) in cand_by_id:
+                    continue
+                nd_meta = ((compiled_data.get("tree") or {}).get("nodes") or {}).get(str(int(nid))) or {}
+                if not nd_meta.get("recipe"):
+                    continue
+                an_name = str(an.get("name") or nd_meta.get("name", ""))
+                an_stats = nd_meta.get("stats") or []
+                if _node_mismatched_weapon(
+                    an_name.lower(), " ".join(str(s) for s in an_stats).lower(),
+                    an_dlv, an_wreqs, mechanics=an_mechs,
+                ):
+                    continue
+                cand_by_id[int(nid)] = {
+                    "node_id": int(nid),
+                    "name": an_name,
+                    "stats": an_stats,
+                    "recipe": nd_meta.get("recipe") or [],
+                    "score": float(an.get("score") or 0.0),
+                }
+
+            cand_list = list(cand_by_id.values())
+            if cand_list:
+                ev_an = engine.evaluate(
+                    xml_no_anoint,
+                    {"anoints": [{"key": str(i), "node_id": int(c["node_id"])} for i, c in enumerate(cand_list)]},
+                ) or {}
+                an_res = (ev_an.get("results") or {}).get("anoints") or {}
+                scored_an: list[tuple[float, dict[str, Any]]] = []
+                for i, c in enumerate(cand_list):
+                    r = an_res.get(str(i)) or {}
+                    d_pct = round(float(r.get("dps_pct") or 0.0), 2)
+                    e_pct = round(float(r.get("ehp_pct") or 0.0), 2)
+                    comp = d_pct + 0.8 * e_pct
+                    if d_pct > 0.0 or e_pct > 0.0:
+                        c_upd = {**c, "dps_pct": d_pct, "ehp_pct": e_pct, "pob_verified": True}
+                        scored_an.append((comp, c_upd))
+                if scored_an:
+                    scored_an.sort(key=lambda x: x[0], reverse=True)
+                    best_an = scored_an[0][1]
+                    top_anoint_name = str(best_an["name"])
+                    # Rebuild final XML with PoB2-verified best anoint and re-evaluate baseline
+                    final_xml = build_pob2_xml(
+                        class_name=resolved_class or "",
+                        ascendancy=resolved_ascendancy or "",
+                        level=target_level,
+                        main_skill_entry=main_skill_entry,
+                        support_entries=supports,
+                        secondary_entries=secondary_entries,
+                        route=route,
+                        tree_data=tree_data,
+                        dna=dna_result,
+                        anoint_name=top_anoint_name,
+                        secondary_support_map=sec_support_map,
+                        runes_data=runes_data,
+                    )
+                    re_ev = engine.evaluate(final_xml, {})
+                    if isinstance(re_ev, dict) and isinstance(re_ev.get("baseline"), dict):
+                        pob_baseline = re_ev["baseline"]
+                        if isinstance(optimization_summary, dict):
+                            optimization_summary["final_dps"] = round(float(pob_baseline.get("dps") or 0.0), 1)
+                            optimization_summary["final_ehp"] = round(float(pob_baseline.get("ehp") or 0.0), 1)
+                    # Promote PoB2-verified top anoints (with emotion icons)
+                    promoted = [x[1] for x in scored_an[:3]]
+                    for an in promoted:
+                        em_icons: list[str | None] = []
+                        for em in (an.get("recipe") or []):
+                            em_ic = None
+                            if economy_index is not None and hasattr(economy_index, "get_icon"):
+                                try:
+                                    em_ic = economy_index.get_icon(str(em))
+                                except Exception:
+                                    em_ic = None
+                            em_icons.append(em_ic)
+                        an["emotion_icons"] = em_icons
+                    gear_blueprint["recommended_anoints"] = promoted
+        except Exception:
+            pass
+    else:
+        gear_blueprint["recommended_anoints"] = (gear_blueprint.get("recommended_anoints") or [])[:3]
+
+    export_code = encode_pob2_code(final_xml)
 
     return {
         "kit_analysis": kit_analysis,

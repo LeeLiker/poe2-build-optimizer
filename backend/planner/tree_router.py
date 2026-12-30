@@ -90,7 +90,7 @@ _WEAPON_GATES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("flail", ("with flails", "with a flail")),
     ("talisman", ("with talismans", "with a talisman", "while shapeshifted")),
     ("trap", ("with traps", "thrown trap", "traps you throw")),
-    ("shield", ("with a shield", "with shields", "shield block")),
+    ("shield", ("with a shield", "with shields", "shield block", "from equipped shield")),
 )
 
 
@@ -103,7 +103,23 @@ def _node_mismatched_weapon(
 ) -> bool:
     if not delivery:
         return False
+    mechs = mechanics or set()
+    reqs_l = " ".join(str(r) for r in (weapon_reqs or [])).lower()
     combined = f"{node_name_low} {stats_low}"
+    # Reject Slam / Fissure-specific notables when skill is not a slam or fissure
+    if ("slam skills" in stats_low or "fissure" in stats_low) and not (
+        "slam" in mechs or "fissure" in mechs or "slam" in reqs_l or "mace" in reqs_l
+    ):
+        return True
+    # Reject player-only ignite/attack notables on minion builds
+    if delivery == "minion" and not any(k in stats_low for k in ("minion", "allies", "companion", "presence")):
+        if any(k in stats_low for k in (
+            "ignite magnitude", "ignite duration", "against ignited enemies",
+            "empowered attacks", "channelling skills", "while channelling",
+            "increased cold damage", "increased fire damage",
+            "increased lightning damage", "increased chaos damage",
+        )):
+            return True
     matched_family: str | None = None
     for fam, phrases in _WEAPON_GATES:
         if any(p in combined for p in phrases):
@@ -112,9 +128,9 @@ def _node_mismatched_weapon(
     if matched_family is None:
         return False
     if delivery in ("spell", "minion"):
-        return matched_family != "shield"
-    mechs = mechanics or set()
-    reqs_l = " ".join(str(r) for r in (weapon_reqs or [])).lower()
+        if matched_family == "shield" and any(k in reqs_l for k in ("shield", "buckler", "targe")):
+            return False
+        return True
     if "trap" in mechs and not reqs_l:
         return matched_family != "trap"
     if not reqs_l or "any martial" in reqs_l:
@@ -587,15 +603,24 @@ def build_passive_route(
         if nid != class_start:
             excluded_set.add(nid)
 
-    # Build main-tree adjacency (non-ascendancy nodes only)
+    def _is_empty_mastery(nd: dict[str, Any]) -> bool:
+        return not (nd.get("stats") or []) and str(nd.get("name") or "").strip().lower().endswith("mastery")
+
+    # Build main-tree adjacency (allocatable non-ascendancy nodes only; exclude empty Mastery cluster-center icons)
     main_adj: dict[int, list[int]] = {}
     for nid, nd in nodes.items():
-        if nd.get("ascendancy"):
+        if nd.get("ascendancy") or _is_empty_mastery(nd):
             continue
         if nid in excluded_set:
             continue
         conns = nd.get("connections", [])
-        main_adj[nid] = [int(c) for c in conns if int(c) in nodes and not nodes[int(c)].get("ascendancy") and int(c) not in excluded_set]
+        main_adj[nid] = [
+            int(c) for c in conns
+            if int(c) in nodes
+            and not nodes[int(c)].get("ascendancy")
+            and not _is_empty_mastery(nodes[int(c)])
+            and int(c) not in excluded_set
+        ]
 
     # Score all main-tree nodes with full offense/defense breakdown
     dna_delivery = str(dna.get("delivery") or "").lower()

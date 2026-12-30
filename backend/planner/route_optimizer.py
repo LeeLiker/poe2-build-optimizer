@@ -8,11 +8,15 @@ from backend.pob_parser import parse_build
 from backend.planner.tree_router import _GUARDED_KEYSTONES, _compute_stage_balance, build_stages_and_milestones
 
 
+def _is_empty_mastery(nd: dict[str, Any]) -> bool:
+    return not (nd.get("stats") or []) and str(nd.get("name") or "").strip().lower().endswith("mastery")
+
+
 def _build_main_adj(nodes_map: dict[str, Any]) -> dict[int, list[int]]:
-    """Build undirected adjacency strictly for non-ascendancy nodes."""
+    """Build undirected adjacency strictly for allocatable non-ascendancy nodes."""
     adj_sets: dict[int, set[int]] = {}
     for nid_str, nd in nodes_map.items():
-        if nd.get("ascendancy"):
+        if nd.get("ascendancy") or _is_empty_mastery(nd):
             continue
         nid = int(nid_str)
         adj_sets.setdefault(nid, set())
@@ -20,7 +24,7 @@ def _build_main_adj(nodes_map: dict[str, Any]) -> dict[int, list[int]]:
         for n in neighbors:
             nb = int(n)
             nb_node = nodes_map.get(str(nb)) or {}
-            if nb_node.get("ascendancy"):
+            if nb_node.get("ascendancy") or _is_empty_mastery(nb_node):
                 continue
             adj_sets[nid].add(nb)
             adj_sets.setdefault(nb, set()).add(nid)
@@ -270,7 +274,7 @@ def refine_route_with_pob2(
 
         swap_found = False
         for sw in (opt.get("passive_swaps") or []):
-            if _score_gain(sw) <= 0.35:
+            if _score_gain(sw) <= 0.25:
                 continue
 
             drop_nodes_raw = sw.get("drop_nodes") or []
@@ -293,7 +297,7 @@ def refine_route_with_pob2(
                 continue
 
             # Protect pure defense notables from being stripped into glass-cannon builds in balanced/defense mode
-            if mode != "dps" and stat_weights and float(sw.get("ehp_pct") or 0.0) <= 0.0:
+            if mode != "dps" and stat_weights and float(sw.get("ehp_pct") or 0.0) < -0.5:
                 drops_pure_def = False
                 for did in drop_ids:
                     dnd = nodes_map.get(str(did)) or {}
@@ -305,13 +309,17 @@ def refine_route_with_pob2(
                 if drops_pure_def:
                     continue
 
-            # Build add_path from add_path_map
+            # Build add_path preferring sw["add_path_ids"], then add_path_map, then {aid}
             add_path: set[int] = set()
+            sw_path = sw.get("add_path_ids") or []
+            if sw_path:
+                add_path |= {int(p) for p in sw_path}
             for aid in add_ids:
-                if aid in add_path_map:
-                    add_path |= add_path_map[aid]
-                else:
-                    add_path.add(aid)
+                if not sw_path:
+                    if aid in add_path_map:
+                        add_path |= add_path_map[aid]
+                    else:
+                        add_path.add(aid)
 
             # Check none in add_path is excluded, fails keystone check, or is ascendancy
             valid = True
@@ -344,11 +352,42 @@ def refine_route_with_pob2(
 
         # Fallback: try top passive_additions (sorted by gain) instead of giving up on #1 alone!
         fallback_found = False
+        # Build prioritized leaf-safe removal pool: harmful first, then verified dead notables, then optimizer removals, then zero-impact small nodes
+        removal_entries: list[tuple[int, float, int]] = []
+        seen_rem: set[int] = set()
+        dead_notable_ids: set[int] = set()
+        for rem in (opt.get("passive_removals") or []):
+            rid = int(rem.get("node_id") or rem.get("id") or 0)
+            if rid == 0 or rid == class_start or rid in pinned_set or rid in seen_rem:
+                continue
+            r_dps = float(rem.get("dps_pct") or 0.0)
+            r_ehp = float(rem.get("ehp_pct") or 0.0)
+            r_comp = r_dps + 0.8 * r_ehp
+            is_verified = bool(rem.get("pob_verified"))
+            is_harmful = is_verified and r_comp > 0.05
+            is_verified_dead = is_verified and abs(r_dps) < 0.05 and abs(r_ehp) < 0.05
+            rnd = nodes_map.get(str(rid)) or {}
+            if is_verified_dead and rnd.get("is_notable") and not rnd.get("ascendancy"):
+                dead_notable_ids.add(rid)
+            if mode != "dps" and stat_weights and not is_verified_dead and not is_harmful:
+                if rnd.get("is_notable") or rnd.get("is_keystone"):
+                    r_res = score_stat_lines(rnd.get("stats") or [], stat_weights, archetype=score_arch)
+                    if float(r_res["defense"]) > 0 and float(r_res["offense"]) <= float(r_res["defense"]) * 0.35:
+                        continue
+            seen_rem.add(rid)
+            # Tier 0: harmful (removal gains DPS/EHP), Tier 1: verified dead notable, Tier 2: other optimizer removal
+            tier = 0 if is_harmful else (1 if rid in dead_notable_ids else 2)
+            removal_entries.append((tier, -r_comp, rid))
+
+        removal_entries.sort(key=lambda x: (x[0], x[1]))
+        removal_candidates: list[int] = [rid for _, _, rid in removal_entries]
+
+        min_add_gain = 0.15 if dead_notable_ids else 0.5
         candidate_additions: list[tuple[float, dict[str, Any]]] = []
         for ad in (opt.get("passive_additions") or []):
             gain = _score_gain(ad)
             pts = int(ad.get("points_needed") or ad.get("pts") or ad.get("passive_points") or 1)
-            if gain <= 0.5 or pts > 4:
+            if gain <= min_add_gain or pts > 4:
                 continue
             add_ids_chk = {int(x) for x in (ad.get("path_node_ids") or ad.get("node_ids") or [ad.get("node_id")])}
             valid = True
@@ -360,22 +399,6 @@ def refine_route_with_pob2(
                 candidate_additions.append((gain, ad))
 
         candidate_additions.sort(key=lambda x: x[0], reverse=True)
-
-        # Build prioritized leaf-safe removal pool: optimizer removals first, then zero-impact small nodes
-        removal_candidates: list[int] = []
-        seen_rem: set[int] = set()
-        for rem in (opt.get("passive_removals") or []):
-            rid = int(rem.get("node_id") or rem.get("id") or 0)
-            if rid == 0 or rid == class_start or rid in pinned_set or rid in seen_rem:
-                continue
-            if mode != "dps" and stat_weights:
-                rnd = nodes_map.get(str(rid)) or {}
-                if rnd.get("is_notable") or rnd.get("is_keystone"):
-                    r_res = score_stat_lines(rnd.get("stats") or [], stat_weights, archetype=score_arch)
-                    if float(r_res["defense"]) > 0 and float(r_res["offense"]) <= float(r_res["defense"]) * 0.35:
-                        continue
-            seen_rem.add(rid)
-            removal_candidates.append(rid)
 
         # Append low-scoring non-notable small nodes as iterative peel candidates
         small_peel: list[tuple[float, int]] = []
@@ -391,7 +414,7 @@ def refine_route_with_pob2(
         for _, nid in small_peel[:24]:
             removal_candidates.append(nid)
 
-        for _, cand_add in candidate_additions[:4]:
+        for _, cand_add in candidate_additions[:8]:
             add_ids = {int(x) for x in (cand_add.get("path_node_ids") or cand_add.get("node_ids") or [cand_add.get("node_id")])}
             new_only = add_ids - current_main
             pts = len(new_only) if new_only else int(cand_add.get("points_needed") or 1)

@@ -151,3 +151,194 @@ def test_planner_real_pob_6link_gear_secondary_and_optimizer_integrity(
     a_body = ra.json()
     assert a_body.get("pob_baseline") and float(a_body["pob_baseline"]["dps"]) > 3000.0
     assert len(a_body["build"]["equipped_items"]) >= 8
+
+
+def _strip_anoint_from_xml(xml_text: str) -> str:
+    """Remove {enchant}Allocates ... line from Amulet and decrement Implicits count."""
+    def _fix_item(m: re.Match[str]) -> str:
+        header, body = m.group(1), m.group(2)
+        if "{enchant}Allocates " not in body:
+            return m.group(0)
+        lines = body.splitlines()
+        new_lines = []
+        removed = 0
+        for ln in lines:
+            if "{enchant}Allocates " in ln:
+                removed += 1
+                continue
+            new_lines.append(ln)
+        if removed:
+            for i, ln in enumerate(new_lines):
+                im = re.match(r"^Implicits:\s*(\d+)$", ln.strip())
+                if im:
+                    new_lines[i] = f"Implicits: {max(0, int(im.group(1)) - removed)}"
+                    break
+        return f"{header}" + "\n".join(new_lines) + "\n</Item>"
+
+    return re.sub(r'(<Item id="\d+">)(.*?)</Item>', _fix_item, xml_text, flags=re.S)
+
+
+def test_comet_chronomancer_anoint_pob_verified_not_weapon_mismatched() -> None:
+    """Comet/Chronomancer must never get Power Shots or a suboptimal/weapon-mismatched anoint."""
+    from backend.optimizer.recommender import recommend_upgrades
+    from backend.planner.tree_router import _node_mismatched_weapon
+    from backend.pob_data.compiler import load_compiled_data
+    from backend.pob_engine import enrich_with_pob_deltas
+
+    app = create_app(enable_pob_engine=True)
+    client = TestClient(app)
+    compiled = load_compiled_data("data/compiled")
+    nodes_map = compiled["tree"]["nodes"]
+    eng = PoB2Engine()
+    assert eng.available, "Real PoB2 LuaJIT engine required"
+    try:
+        rp = client.post(
+            "/api/planner/plan",
+            json={
+                "main_skill": "Comet",
+                "secondary_skills": ["Ice Nova", "Frost Wall", "Blink", "Archmage", "Elemental Weakness"],
+                "class_name": "Sorceress",
+                "ascendancy": "Chronomancer",
+                "target_level": 95,
+                "defense_pref": "es_ci",
+                "use_pob_engine": True,
+            },
+        )
+        assert rp.status_code == 200, rp.text[:400]
+        xml = decode_pob_code(str(rp.json()["export_code"]))
+        m_an = re.search(r"\{enchant\}Allocates\s+([^\r\n<]+)", xml)
+        assert m_an is not None, "Expected Amulet anoint in exported XML"
+        anoint = m_an.group(1).strip()
+        assert anoint and anoint.lower() != "power shots", f"Invalid anoint exported: {anoint!r}"
+
+        an_node = next(
+            (nd for nd in nodes_map.values() if str(nd.get("name") or "").strip().lower() == anoint.lower() and nd.get("recipe")),
+            None,
+        )
+        assert an_node is not None, f"Anoint node {anoint!r} not found with recipe in tree"
+        stats_l = " ".join(str(s) for s in (an_node.get("stats") or [])).lower()
+        assert not _node_mismatched_weapon(anoint.lower(), stats_l, "spell", [], mechanics=set())
+
+        xml_no_an = _strip_anoint_from_xml(xml)
+        b_full = (eng.evaluate(xml, {}) or {}).get("baseline") or {}
+        b_empty = (eng.evaluate(xml_no_an, {}) or {}).get("baseline") or {}
+        dps_gain = ((float(b_full["dps"]) - float(b_empty["dps"])) / float(b_empty["dps"])) * 100.0
+        ehp_gain = ((float(b_full["ehp"]) - float(b_empty["ehp"])) / float(b_empty["ehp"])) * 100.0
+        assert dps_gain > 0.0 or ehp_gain > 0.0, f"Anoint {anoint!r} gave 0 gain ({dps_gain:.2f}% / {ehp_gain:.2f}%)"
+        cur_comp = dps_gain + 0.8 * ehp_gain
+
+        opt = recommend_upgrades(parse_build(xml), compiled, None, mode="balanced", max_budget_div=None, max_hops=3)
+        enrich_with_pob_deltas(xml, opt, compiled, "balanced", eng)
+        cands = [
+            {"key": str(i), "node_id": int(a["node_id"]), "name": str(a.get("name") or "")}
+            for i, a in enumerate(
+                [x for x in (opt.get("anoint_recommendations") or []) if x.get("pob_verified") and str(x.get("name") or "").lower() != anoint.lower()][:10]
+            )
+            if a.get("node_id") is not None
+        ]
+        if cands:
+            ev_alt = eng.evaluate(xml_no_an, {"anoints": [{"key": c["key"], "node_id": c["node_id"]} for c in cands]}) or {}
+            an_res = (ev_alt.get("results") or {}).get("anoints") or {}
+            for c in cands:
+                r = an_res.get(c["key"]) or {}
+                alt_comp = float(r.get("dps_pct") or 0.0) + 0.8 * float(r.get("ehp_pct") or 0.0)
+                assert alt_comp - cur_comp <= 2.5, (
+                    f"Alt anoint {c['name']!r} ({alt_comp:.2f}%) beats {anoint!r} ({cur_comp:.2f}%) by > 2.5%"
+                )
+    finally:
+        eng.close()
+
+
+@pytest.mark.parametrize(
+    "main_skill,sec_skills,cls_name,asc_name,level,def_pref",
+    [
+        ("Comet", ["Ice Nova", "Frost Wall", "Blink", "Archmage", "Elemental Weakness"], "Sorceress", "Chronomancer", 95, "es_ci"),
+        ("Lightning Arrow", ["Lightning Rod", "Herald of Thunder", "Barrage", "Wind Dancer"], "Ranger", "Deadeye", 93, "life_evasion"),
+    ],
+)
+def test_planner_exports_zero_empty_rune_sockets(
+    main_skill: str,
+    sec_skills: list[str],
+    cls_name: str,
+    asc_name: str,
+    level: int,
+    def_pref: str,
+) -> None:
+    """Every socketable equipped gear slot exported by Skill Planner must have its runes filled."""
+    app = create_app(enable_pob_engine=True)
+    client = TestClient(app)
+    rp = client.post(
+        "/api/planner/plan",
+        json={
+            "main_skill": main_skill,
+            "secondary_skills": sec_skills,
+            "class_name": cls_name,
+            "ascendancy": asc_name,
+            "target_level": level,
+            "defense_pref": def_pref,
+            "use_pob_engine": True,
+        },
+    )
+    assert rp.status_code == 200, rp.text[:400]
+    xml = decode_pob_code(str(rp.json()["export_code"]))
+    item_raw = {m.group(1): m.group(2) for m in re.finditer(r'<Item id="(\d+)">(.*?)</Item>', xml, re.S)}
+    slot_map = {m.group(2): m.group(1) for m in re.finditer(r'<Slot itemId="(\d+)" name="([^"]+)"\s*/>', xml)}
+    for slot in ("Weapon 1", "Weapon 2", "Helmet", "Body Armour", "Gloves", "Boots"):
+        iid = slot_map.get(slot, "0")
+        if not iid or iid == "0" or iid not in item_raw:
+            continue
+        raw = item_raw[iid].replace("&quot;", '"')
+        sock_m = re.search(r"^Sockets:\s*(.+)$", raw, re.M)
+        n_sock = len(re.findall(r"\bS\b", sock_m.group(1))) if sock_m else 0
+        n_filled = len(re.findall(r"^Rune:\s*\S", raw, re.M))
+        assert n_filled >= n_sock, f"{main_skill}/{asc_name} {slot} has empty rune sockets ({n_filled}/{n_sock})"
+
+
+def test_planner_post_optimizer_tree_tightness() -> None:
+    """Post-planner Optimizer pass on Comet/Chronomancer leaves no big swap >1.5% and <=1 dead notable."""
+    from backend.optimizer.recommender import recommend_upgrades
+    from backend.pob_data.compiler import load_compiled_data
+    from backend.pob_engine import enrich_with_pob_deltas
+
+    app = create_app(enable_pob_engine=True)
+    client = TestClient(app)
+    compiled = load_compiled_data("data/compiled")
+    nodes_map = compiled["tree"]["nodes"]
+    eng = PoB2Engine()
+    assert eng.available, "Real PoB2 LuaJIT engine required"
+    try:
+        rp = client.post(
+            "/api/planner/plan",
+            json={
+                "main_skill": "Comet",
+                "secondary_skills": ["Ice Nova", "Frost Wall", "Blink", "Archmage", "Elemental Weakness"],
+                "class_name": "Sorceress",
+                "ascendancy": "Chronomancer",
+                "target_level": 95,
+                "defense_pref": "es_ci",
+                "use_pob_engine": True,
+            },
+        )
+        assert rp.status_code == 200, rp.text[:400]
+        xml = decode_pob_code(str(rp.json()["export_code"]))
+        opt = recommend_upgrades(parse_build(xml), compiled, None, mode="balanced", max_budget_div=None, max_hops=3)
+        enrich_with_pob_deltas(xml, opt, compiled, "balanced", eng)
+
+        for sw in (opt.get("passive_swaps") or []):
+            dps_pct = float(sw.get("dps_pct") or 0.0)
+            ehp_pct = float(sw.get("ehp_pct") or 0.0)
+            comp = dps_pct + 0.8 * ehp_pct
+            assert not (comp > 1.5 and ehp_pct >= -0.5), f"Missed swap >1.5%: {sw}"
+
+        dead_notables = []
+        for rem in (opt.get("passive_removals") or []):
+            if not rem.get("pob_verified"):
+                continue
+            rid = int(rem.get("node_id") or rem.get("id") or 0)
+            rnd = nodes_map.get(str(rid)) or {}
+            if rnd.get("is_notable") and not rnd.get("ascendancy"):
+                if abs(float(rem.get("dps_pct") or 0.0)) < 0.05 and abs(float(rem.get("ehp_pct") or 0.0)) < 0.05:
+                    dead_notables.append(rnd.get("name"))
+        assert len(dead_notables) <= 1, f"Too many dead notables left: {dead_notables}"
+    finally:
+        eng.close()

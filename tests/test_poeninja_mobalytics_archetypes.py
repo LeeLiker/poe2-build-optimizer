@@ -137,7 +137,10 @@ def test_optimizer_2h_guard_chaos_res_sync_and_minion_dps() -> None:
     assert not rares_w2, f"Illegal Weapon 2 rare target suggested on 2H Cyclone: {rares_w2}"
     gap_titles = [str(g.get("title") or "") for g in ((body_cyc.get("profile") or {}).get("gaps") or [])]
     assert not any("0% / 40%+" in t for t in gap_titles), f"Stale 0% chaos res gap leaked: {gap_titles}"
-    assert any("24% / 40%+" in t for t in gap_titles), f"Expected synced 24% chaos res gap in {gap_titles}"
+    cyc_chaos = float((body_cyc.get("pob_baseline") or {}).get("chaos_res") or 0.0)
+    assert cyc_chaos >= 40.0 or any(f"{int(cyc_chaos)}% / 40%+" in t for t in gap_titles), (
+        f"Chaos res {cyc_chaos}% out of sync with gaps {gap_titles}"
+    )
 
     # B) Skeletal Arsonist Minion: Optimizer /api/analyze computes non-zero Minion DPS
     rp_min = client.post(

@@ -99,6 +99,10 @@ _PATTERNS: list[tuple[re.Pattern[str], Any]] = [
         lambda m: [("minion_speed", float(m.group(1)), f"+{m.group(1)}% Minion Speed")],
     ),
     (
+        re.compile(r"Minions\s+have\s+(\d+(?:\.\d+)?)%\s+reduced\s+(?:Attack\s+and\s+Cast\s+|Attack\s+|Cast\s+)?Speed", re.I),
+        lambda m: [("minion_speed", float(m.group(1)), f"-{m.group(1)}% Minion Speed")],
+    ),
+    (
         re.compile(r"Minions\s+have\s+(\d+(?:\.\d+)?)%\s+increased\s+Critical\s+(?:Hit\s+Chance|Damage\s+Bonus)", re.I),
         lambda m: [("minion_crit", float(m.group(1)), f"+{m.group(1)}% Minion Crit")],
     ),
@@ -518,7 +522,7 @@ _PATTERNS: list[tuple[re.Pattern[str], Any]] = [
         lambda m: [("armour", float(m.group(1)) * 0.25, f"+{float(m.group(1)):g} Armour")],
     ),
     (
-        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Armour(?!\s+Break|\s+Explosion)", re.I),
+        re.compile(r"(?<!break\s)(\d+(?:\.\d+)?)%\s+increased\s+Armour(?!\s+Break|\s+Explosion)", re.I),
         lambda m: [("armour", float(m.group(1)) * 1.5, f"+{float(m.group(1)):g}% Armour")],
     ),
     (
@@ -638,6 +642,17 @@ def score_stat_lines(
             continue
         if not is_totem and any(kw in low for kw in ("totems have", "totems deal")):
             continue
+        if archetype == "minion" and not any(kw in low for kw in ("minion", "allies", "companion", "presence")):
+            if any(kw in low for kw in (
+                "empowered attacks",
+                "channelling skills",
+                "while channelling",
+                "increased cold damage",
+                "increased fire damage",
+                "increased lightning damage",
+                "increased chaos damage",
+            )):
+                continue
         # Ignore niche / incompatible conditional stats that inflate passive scores artificially.
         niche_kws = [
             "per curse on you",
@@ -652,6 +667,7 @@ def score_stat_lines(
             "taken by your shades",
             "by your shades",
             "of targets",
+            "per spell echoed recently",
         ]
         if not is_shapeshift:
             niche_kws.append("while shapeshifted")
@@ -693,6 +709,9 @@ def score_stat_lines(
             "while ignited",
             "while shocked",
             "while bleeding",
+            "against stunned enemies",
+            "against enemies with fully broken armour",
+            "per blinded enemy",
         )):
             scale *= 0.20
         elif any(kw in low for kw in (

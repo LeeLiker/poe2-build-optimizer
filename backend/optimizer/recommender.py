@@ -295,10 +295,14 @@ def recommend_upgrades(
         else 25.0
     )
 
-    # --- 1. Passive Tree Additions (Multi-source BFS up to max_hops) ---
-    parent: dict[int, int | None] = {nid: None for nid in allocated_set}
-    dist: dict[int, int] = {nid: 0 for nid in allocated_set}
-    bfs = deque(sorted(allocated_set))
+    def _is_empty_mastery(nd: dict[str, Any]) -> bool:
+        return not (nd.get("stats") or []) and str(nd.get("name") or "").strip().lower().endswith("mastery")
+
+    core_allocated = {nid for nid in allocated_set if not nodes[str(nid)].get("ascendancy") and not _is_empty_mastery(nodes[str(nid)])}
+    # --- 1. Passive Tree Additions (Multi-source BFS up to max_hops, MAIN tree only) ---
+    parent: dict[int, int | None] = {nid: None for nid in core_allocated}
+    dist: dict[int, int] = {nid: 0 for nid in core_allocated}
+    bfs = deque(sorted(core_allocated))
     while bfs:
         cur = bfs.popleft()
         d = dist[cur]
@@ -309,8 +313,8 @@ def recommend_upgrades(
             if nxt in dist or snxt not in nodes:
                 continue
             nd = nodes[snxt]
-            # Never traverse other classes' start or unrelated ascendancy nodes.
-            if nd.get("ascendancy") and nd["ascendancy"] != ascendancy:
+            # Never traverse ascendancy nodes, empty Mastery cluster-center icons, or other classes' start nodes.
+            if nd.get("ascendancy") or _is_empty_mastery(nd):
                 continue
             if nd.get("classes_start") and class_name not in nd["classes_start"]:
                 continue
@@ -374,7 +378,6 @@ def recommend_upgrades(
     passive_additions = passive_additions[:12]
 
     # --- 2. Weak Removable Passives (Connectivity Guard) & Swaps ---
-    core_allocated = {nid for nid in allocated_set if not nodes[str(nid)].get("ascendancy")}
     passive_removals: list[dict[str, Any]] = []
     if start_id is not None and start_id in core_allocated:
         for nid in sorted(core_allocated):
@@ -395,18 +398,48 @@ def recommend_upgrades(
         passive_removals.sort(key=lambda r: (r["score"], r["name"]))
         passive_removals = passive_removals[:10]
 
+    def _is_set_connected(node_set: set[int]) -> bool:
+        if start_id is None or start_id not in node_set:
+            return True
+        vis = {start_id}
+        q = deque([start_id])
+        while q:
+            c = q.popleft()
+            for nb in nodes[str(c)].get("connections") or ():
+                if nb in node_set and nb not in vis and not _is_empty_mastery(nodes[str(nb)]):
+                    vis.add(nb)
+                    q.append(nb)
+        return len(vis) == len(node_set)
+
     passive_swaps: list[dict[str, Any]] = []
     for add in passive_additions[:5]:
         pts = add["points_needed"]
+        add_path_ids = list(add.get("path_node_ids") or [add["node_id"]])
+        add_path_set = {int(x) for x in add_path_ids}
         if len(passive_removals) >= pts:
-            drops = passive_removals[:pts]
-            drop_score = sum(d["score"] for d in drops)
+            # Pick first `pts` removals whose joint removal + add_path stays connected!
+            cand_tree = set(core_allocated) | add_path_set
+            chosen_drops: list[dict[str, Any]] = []
+            for rem in passive_removals:
+                rid = int(rem["node_id"])
+                if rid in add_path_set or rid not in cand_tree:
+                    continue
+                trial = cand_tree - {rid}
+                if _is_set_connected(trial):
+                    cand_tree = trial
+                    chosen_drops.append(rem)
+                    if len(chosen_drops) >= pts:
+                        break
+            if len(chosen_drops) < pts:
+                continue
+            drop_score = sum(d["score"] for d in chosen_drops)
             net = round(add["score"] - drop_score, 2)
             if net > 0:
                 passive_swaps.append({
                     "add_node_id": add["node_id"],
                     "add_name": add["name"],
-                    "drop_nodes": [{"node_id": d["node_id"], "name": d["name"], "score": d["score"]} for d in drops],
+                    "add_path_ids": add_path_ids,
+                    "drop_nodes": [{"node_id": d["node_id"], "name": d["name"], "score": d["score"]} for d in chosen_drops],
                     "points": pts,
                     "net_score_gain": net,
                 })
