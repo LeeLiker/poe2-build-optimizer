@@ -594,7 +594,8 @@ def scan_profitable_crafts(
         batch_minutes = round((b_runs * eff_cycle) / 60.0, 1)
         if expected_attempts and expected_attempts > 1.0:
             p_hit = min(1.0, max(0.0, 1.0 / float(expected_attempts)))
-            zero_hit_risk_pct = round(((1.0 - p_hit) ** b_runs) * 100.0, 1)
+            raw_zhr = ((1.0 - p_hit) ** b_runs) * 100.0
+            zero_hit_risk_pct = min(99.99, round(raw_zhr, 2)) if p_hit > 0 else 100.0
         else:
             zero_hit_risk_pct = 0.0
 
@@ -878,7 +879,7 @@ def scan_profitable_crafts(
                 ),
                 verification_tier="empirical",
                 data_source="poe.ninja live + PoE2Wiki 3:1 mechanic (rarity-weighted)",
-                expected_attempts=1.0,
+                expected_attempts=10.0,
             )
 
     # --- Route 6: 3:1 Lesser Essence Reroll (Real PoE 2 Reforging Bench mechanic!) ---
@@ -907,7 +908,7 @@ def scan_profitable_crafts(
             mid_label="Mid Lesser Essences",
             low_label="Low Lesser Essences",
             fallback_icon=_icon_of(cheapest_ess),
-            tier_weights=(0.10, 0.30, 0.60),
+            tier_weights=(0.03, 0.22, 0.75),
         )
         if ess_outcomes:
             _append_route(
@@ -924,12 +925,12 @@ def scan_profitable_crafts(
                 ],
                 math_note=(
                     f"Real PoE 2 3:1 Essence reroll across {len(other_ess)} live Lesser Essences: "
-                    f"conservative rarity-weighted EV (10% high / 30% mid / 60% low) = {ess_weighted_ev:.2f} ex "
+                    f"honest rarity-weighted EV (3% rare / 22% mid / 75% common) = {ess_weighted_ev:.2f} ex "
                     f"vs Cost = {3.0 * cheapest_ess_p:.2f} ex."
                 ),
                 verification_tier="empirical",
                 data_source="poe.ninja live + PoE2Wiki 3:1 mechanic (rarity-weighted)",
-                expected_attempts=1.0,
+                expected_attempts=33.33,
             )
 
     # --- Route 7: Uncut Skill Gem Lv20 Quality + Vaal Orb (NO fake +1 socket!) ---
@@ -1026,7 +1027,7 @@ def scan_profitable_crafts(
             hh_price = float(hh_entry["price_ex"])
             wg_price = float((wg_entry or {}).get("price_ex", 1.0) or 1.0)
             base_cost = 5.0
-            hh_prob = 0.0005  # 1 in 2,000 community T0 estimate
+            hh_prob = 0.0002  # 1 in 5,000 calibrated PoE 2 v1.0 community T0 estimate
             wg_prob = 0.005
             miss_prob = round(1.0 - hh_prob - wg_prob, 6)
             attempt_cost = orb_of_chance + base_cost
@@ -1048,16 +1049,16 @@ def scan_profitable_crafts(
                 steps=[
                     "Acquire a Normal (white, uncorrupted) Heavy Belt base (~5 ex).",
                     "Apply 1× Orb of Chance directly. On miss, PoE 2 destroys the belt.",
-                    f"Community T0 odds are ~0.05% (1 in 2,000). High bankroll required (~{attempt_cost * 2000 / ex_per_div:.1f} div avg).",
+                    f"Calibrated PoE 2 v1.0 T0 odds are ~0.02% (1 in 5,000). High bankroll required (~{attempt_cost * 5000 / ex_per_div:.1f} div avg).",
                 ],
                 math_note=(
                     f"Live Headhunter = {hh_price:,.0f} ex ({hh_price / ex_per_div:.1f} div). "
                     f"Break-even requires hit odds >= {be_odds_pct:.3f}% (1 in {100.0 / max(be_odds_pct, 1e-6):,.0f}). "
-                    "At 0.05% (1/2,000), extreme variance applies — verify current T0 odds before committing."
+                    "At 0.02% (1/5,000), extreme variance applies — verify current T0 odds before committing."
                 ),
                 verification_tier="empirical",
-                data_source="poe.ninja live + community T0 odds (0.05%)",
-                expected_attempts=2000.0,
+                data_source="poe.ninja live + community T0 odds (0.02%)",
+                expected_attempts=5000.0,
             )
 
         # --- Route 10: Orb of Chance — Astramentis (Stellar Amulet, honest negative-EV control!) ---
@@ -1065,7 +1066,7 @@ def scan_profitable_crafts(
         if as_entry and float(as_entry.get("price_ex", 0.0) or 0.0) > 0:
             as_price = float(as_entry["price_ex"])
             base_cost = 8.0
-            as_prob = 0.0005  # 1 in 2,000 community T0 estimate
+            as_prob = 0.0002  # 1 in 5,000 calibrated PoE 2 v1.0 community T0 estimate
             miss_prob = round(1.0 - as_prob, 6)
             attempt_cost = orb_of_chance + base_cost
             be_odds_pct = (attempt_cost / max(1e-6, as_price * (1.0 - fee_rate))) * 100.0
@@ -1084,16 +1085,16 @@ def scan_profitable_crafts(
                 ],
                 steps=[
                     "Check live Astramentis price before ever spending Orbs of Chance!",
-                    f"At {as_price:,.0f} ex ({as_price / ex_per_div:.2f} div), buying directly is vastly cheaper than ~2,000 attempts.",
+                    f"At {as_price:,.0f} ex ({as_price / ex_per_div:.2f} div), buying directly is vastly cheaper than ~5,000 attempts.",
                 ],
                 math_note=(
                     f"Negative-EV control: Astramentis = {as_price:,.0f} ex ({as_price / ex_per_div:.2f} div), "
-                    f"while 2,000 attempts cost ~{attempt_cost * 2000:,.0f} ex ({attempt_cost * 2000 / ex_per_div:.1f} div). "
+                    f"while 5,000 attempts cost ~{attempt_cost * 5000:,.0f} ex ({attempt_cost * 5000 / ex_per_div:.1f} div). "
                     f"Break-even requires >= {be_odds_pct:.2f}% hit odds (physically impossible for T0)."
                 ),
                 verification_tier="empirical",
-                data_source="poe.ninja live + community T0 odds (0.05%)",
-                expected_attempts=2000.0,
+                data_source="poe.ninja live + community T0 odds (0.02%)",
+                expected_attempts=5000.0,
             )
 
     # =======================================================================
@@ -1127,7 +1128,7 @@ def scan_profitable_crafts(
             ),
             verification_tier="estimate",
             data_source="poe.ninja live costs + market estimate",
-            expected_attempts=1.0,
+            expected_attempts=5.56,
         )
     elif omen_dextral > 0:
         _append_route(
@@ -1151,7 +1152,7 @@ def scan_profitable_crafts(
             math_note="Live Ritual crafting omen cost; outcome value depends on target rare base (Market Estimate).",
             verification_tier="estimate",
             data_source="poe.ninja live costs + market estimate",
-            expected_attempts=1.0,
+            expected_attempts=4.55,
         )
 
     # --- Route 12: Essence of Horror Weapon/Ring Craft ---
@@ -1182,7 +1183,7 @@ def scan_profitable_crafts(
             ),
             verification_tier="estimate",
             data_source="poe.ninja live costs + market estimate",
-            expected_attempts=1.0,
+            expected_attempts=8.33,
         )
 
     # =======================================================================
@@ -1345,7 +1346,7 @@ def scan_profitable_crafts(
             ),
             verification_tier="estimate",
             data_source="poe.ninja live + Mobalytics 1.0 Omen/Essence guide",
-            expected_attempts=1.0,
+            expected_attempts=4.0,
             cycle_sec=45.0,
         )
 
@@ -1373,11 +1374,12 @@ def scan_profitable_crafts(
             math_note="Live 1.0 Desecration Omen + Abyssal Echoes cost vs conservative trade unveil exit tiers.",
             verification_tier="estimate",
             data_source="poe.ninja live + 1.0 Well of Souls crafting guides",
-            expected_attempts=1.0,
+            expected_attempts=5.0,
             cycle_sec=90.0,
         )
 
     if fract_orb > 0 and perf_battle > 0 and dex_cryst > 0:
+        dex_exalt = _cp("Omen of Dextral Exaltation", 23.1)
         _append_route(
             route_id="meta_2h_sword_craft",
             name="1.0 Two-Hand Sword Profit Craft (Balanced Longsword)",
@@ -1387,8 +1389,8 @@ def scan_profitable_crafts(
                 {"name": "ilvl 82 Balanced Longsword", "qty": 1, "price_ex": round(ex_per_div * 1.5, 2), "icon": _icon_of("Exalted Orb")},
                 {"name": "Fracturing Orb", "qty": 1, "price_ex": fract_orb, "icon": _icon_of("Fracturing Orb")},
                 {"name": "Perfect Essence of Battle", "qty": 1, "price_ex": perf_battle, "icon": _icon_of("Perfect Essence of Battle")},
-                {"name": "Omen of Dextral Crystallisation", "qty": 1, "price_ex": dex_cryst, "icon": _icon_of("Omen of Dextral Crystallisation")},
-                {"name": "Perfect Essence of Haste", "qty": 1, "price_ex": perf_haste, "icon": _icon_of("Perfect Essence of Haste")},
+                {"name": "Omen of Dextral Exaltation", "qty": 1, "price_ex": dex_exalt, "icon": _icon_of("Omen of Dextral Exaltation")},
+                {"name": "Exalted Orb", "qty": 1, "price_ex": exalted_orb, "icon": _icon_of("Exalted Orb")},
                 {"name": "Omen of Dextral Necromancy", "qty": 1, "price_ex": dex_necro, "icon": _icon_of("Omen of Dextral Necromancy")},
             ],
             outcomes=[
@@ -1398,13 +1400,13 @@ def scan_profitable_crafts(
             ],
             steps=[
                 "Fracture a T1 % Phys or Flat Phys ilvl 82 Balanced Longsword (Master at Arms #1 meta weapon).",
-                "Roll complementary Phys prefix, then use Dextral Crystallisation + Perfect Essence of Haste for Attack Speed.",
-                "Finish open suffix with Omen of Dextral Necromancy at the Well of Souls (note 1-Essence limit).",
+                "Apply strictly 1 Essence (Perfect Essence of Battle) to guarantee core phys scaling (1-Essence limit in PoE 2 1.0).",
+                "Slam suffix via Omen of Dextral Exaltation + Exalted Orb, then finish at Well of Souls with Omen of Dextral Necromancy.",
             ],
-            math_note="Live PoE 2 1.0 Two-Hand Sword crafting chain (EODGamer / poe.ninja #1 ladder meta).",
+            math_note="Live PoE 2 1.0 Two-Hand Sword crafting chain (EODGamer / poe.ninja #1 ladder meta, 1-Essence legal).",
             verification_tier="estimate",
             data_source="poe.ninja live + 1.0 Two-Hand Sword crafting guide",
-            expected_attempts=1.0,
+            expected_attempts=5.56,
             cycle_sec=120.0,
         )
 
@@ -1434,12 +1436,13 @@ def scan_profitable_crafts(
             math_note="Live PoE 2 1.0 Shadow Assassin / Infiltrator Dagger crafting route (Diztoh guide).",
             verification_tier="estimate",
             data_source="poe.ninja live + 1.0 Dagger crafting guide",
-            expected_attempts=1.0,
+            expected_attempts=5.0,
             cycle_sec=110.0,
         )
 
-    if perf_battle > 0 and dex_cryst > 0 and perf_haste > 0:
+    if perf_battle > 0 and dex_cryst > 0:
         sin_exalt = _cp("Omen of Sinistral Exaltation", 23.1)
+        dex_exalt = _cp("Omen of Dextral Exaltation", 23.1)
         _append_route(
             route_id="meta_talisman_shapeshift_craft",
             name="1.0 Talisman Shapeshift Craft (Maji Talisman)",
@@ -1449,23 +1452,23 @@ def scan_profitable_crafts(
                 {"name": "ilvl 81+ Maji Talisman", "qty": 1, "price_ex": round(ex_per_div * 0.5, 2), "icon": _icon_of("Exalted Orb")},
                 {"name": "Perfect Essence of Battle", "qty": 1, "price_ex": perf_battle, "icon": _icon_of("Perfect Essence of Battle")},
                 {"name": "Omen of Sinistral Exaltation", "qty": 1, "price_ex": sin_exalt, "icon": _icon_of("Omen of Sinistral Exaltation")},
-                {"name": "Omen of Dextral Crystallisation", "qty": 1, "price_ex": dex_cryst, "icon": _icon_of("Omen of Dextral Crystallisation")},
-                {"name": "Perfect Essence of Haste", "qty": 1, "price_ex": perf_haste, "icon": _icon_of("Perfect Essence of Haste")},
+                {"name": "Omen of Dextral Exaltation", "qty": 1, "price_ex": dex_exalt, "icon": _icon_of("Omen of Dextral Exaltation")},
+                {"name": "Exalted Orb", "qty": 2, "price_ex": exalted_orb, "icon": _icon_of("Exalted Orb")},
             ],
             outcomes=[
-                {"name": "Endgame Shapeshift Talisman (6.5 div)", "prob": 0.22, "value_ex": round(ex_per_div * 6.5, 2), "icon": _icon_of("Divine Orb")},
-                {"name": "Mid Druid Talisman (2.2 div)", "prob": 0.43, "value_ex": round(ex_per_div * 2.2, 2), "icon": _icon_of("Divine Orb")},
-                {"name": "Miss / Recover (0.4 div)", "prob": 0.35, "value_ex": round(ex_per_div * 0.4, 2), "icon": _icon_of("Chaos Orb")},
+                {"name": "Endgame Shapeshift Talisman (6.5 div)", "prob": 0.12, "value_ex": round(ex_per_div * 6.5, 2), "icon": _icon_of("Divine Orb")},
+                {"name": "Mid Druid Talisman (2.2 div)", "prob": 0.33, "value_ex": round(ex_per_div * 2.2, 2), "icon": _icon_of("Divine Orb")},
+                {"name": "Miss / Recover (0.4 div)", "prob": 0.55, "value_ex": round(ex_per_div * 0.4, 2), "icon": _icon_of("Chaos Orb")},
             ],
             steps=[
                 "Start on ilvl 81+ Maji Talisman (Druid Bear/Wolf shapeshift weapon).",
-                "Build Phys prefixes with Perfect Essence of Battle (or Sinistral Exaltation for open prefix).",
-                "Protect prefixes via Dextral Crystallisation when replacing a dead suffix with Attack Speed/Crit.",
+                "Build Phys prefixes with strictly 1 Essence (Perfect Essence of Battle) + Omen of Sinistral Exaltation (1-Essence limit in PoE 2 1.0).",
+                "Finish open suffixes via Omen of Dextral Exaltation + Exalted Orbs targeting Attack Speed/Crit.",
             ],
-            math_note="Live PoE 2 1.0 Druid Talisman low-to-mid budget crafting route.",
+            math_note="Live PoE 2 1.0 Druid Talisman low-to-mid budget crafting route (1-Essence legal, conservative Exalt odds).",
             verification_tier="estimate",
             data_source="poe.ninja live + 1.0 Talisman crafting guide",
-            expected_attempts=1.0,
+            expected_attempts=8.33,
             cycle_sec=75.0,
         )
 

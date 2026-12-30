@@ -385,8 +385,8 @@ def test_craft_scanner_astramentis_negative_ev_control(economy_index):
     assert ca["net_profit_ex"] < 0, (
         f"chance_orb_astramentis: expected negative net_profit_ex, got {ca['net_profit_ex']}"
     )
-    assert ca["expected_attempts"] == 2000.0, (
-        f"chance_orb_astramentis: expected expected_attempts=2000.0, got {ca['expected_attempts']}"
+    assert ca["expected_attempts"] == 5000.0, (
+        f"chance_orb_astramentis: expected expected_attempts=5000.0, got {ca['expected_attempts']}"
     )
 
 

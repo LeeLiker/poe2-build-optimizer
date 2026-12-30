@@ -345,6 +345,8 @@ def parse_clipboard_item(
     prefix_count = 0
     suffix_count = 0
 
+    explicit_norm_set = {normalize_stat_template(t) for t, _ in explicit_entries if t}
+
     for text, fractured in explicit_entries:
         norm = normalize_stat_template(text)
         legal_cands_any = legal_index.get(norm) or []
@@ -358,11 +360,21 @@ def parse_clipboard_item(
         val_matches = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", text)]
         item_val = val_matches[0] if val_matches else None
         if candidates:
+            def _line_specificity(cand: dict[str, Any]) -> int:
+                clines = [normalize_stat_template(str(cl)) for cl in (cand.get("lines") or ()) if str(cl).strip()]
+                if len(clines) == 1:
+                    return 2
+                if clines and all(cl in explicit_norm_set for cl in clines):
+                    return 3
+                return 0
+
             # Prefer candidates whose rolled (min-max) range actually contains the item's numeric value
             range_hits: list[dict[str, Any]] = []
             if item_val is not None:
                 for cand in candidates:
                     for cln in cand.get("lines") or ():
+                        if normalize_stat_template(str(cln)) != norm:
+                            continue
                         rm = re.search(r"\((\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\)", str(cln))
                         if rm:
                             lo, hi = float(rm.group(1)), float(rm.group(2))
@@ -376,11 +388,11 @@ def parse_clipboard_item(
                                 break
             pool = range_hits if range_hits else candidates
             if range_hits:
-                best = max(pool, key=lambda m: int(m.get("level") or 1))
+                best = max(pool, key=lambda m: (_line_specificity(m), int(m.get("level") or 1)))
             else:
-                # Fallback: pick closest tier matching heuristic ilvl estimate
+                # Fallback: prefer exact single-line match, then closest tier matching heuristic ilvl estimate
                 est_lvl = _estimate_mod_ilvl(text)
-                best = min(pool, key=lambda m: abs(int(m.get("level") or 1) - est_lvl))
+                best = min(pool, key=lambda m: (-_line_specificity(m), abs(int(m.get("level") or 1) - est_lvl)))
             mtype = str(best.get("type") or _classify_mod_fallback(text))
             grp = str(best.get("group") or best.get("id") or "")
             ilvl_req = int(best.get("level") or _estimate_mod_ilvl(text))
@@ -1046,6 +1058,20 @@ def analyze_item_craft(
             "currencies": [],
             "instruction": f"Use as-is only if it beats your current slot; otherwise replace with an uncorrupted ilvl 81+ {target_info['recommended_base']}.",
             "stop_rule": "Zero further crafting is possible on Corrupted items.",
+        })
+        est_cost_ex = 0.0
+    elif parsed.get("mirrored"):
+        verdict = "MIRRORED — CANNOT CRAFT"
+        verdict_tone = "coral"
+        summary_reason = "This item is Mirrored. No currency, Essence, or Omen can modify its affixes."
+        warnings.append("Mirrored items cannot be socketed, rerolled, or finished with Omens.")
+        steps.append({
+            "step_num": 1,
+            "phase": "STOP",
+            "action_title": "Do Not Spend Currency",
+            "currencies": [],
+            "instruction": f"Use as-is only if it beats your current slot; otherwise replace with a non-Mirrored ilvl 81+ {target_info['recommended_base']}.",
+            "stop_rule": "Zero further crafting is possible on Mirrored items.",
         })
         est_cost_ex = 0.0
     elif rarity == "Unique":

@@ -197,6 +197,9 @@ def compute_pool_odds(
             tmpl = normalize_stat_template(_primary_line(m))
             if tmpl and tmpl in existing_templates:
                 continue
+            mlines = [normalize_stat_template(str(cl)) for cl in (m.get("lines") or ()) if str(cl).strip()]
+            if mlines and any(cl in existing_templates for cl in mlines):
+                continue
             out.append(m)
         return out
 
@@ -712,10 +715,15 @@ def simulate_craft_action(
     def _run_once(local_rng: random.Random) -> tuple[list[tuple[str, bool]], bool, str, bool, bool]:
         mods = [dict(m) for m in (parsed.get("analyzed_mods") or [])]
         corrupted = bool(parsed.get("corrupted"))
+        mirrored = bool(parsed.get("mirrored"))
         rarity = str(parsed.get("rarity") or "Rare")
         entries = [(str(m["text"]), bool(m.get("fractured"))) for m in mods]
         if corrupted:
             return entries, True, "Item is already Corrupted — no action possible.", False, False
+        if mirrored:
+            return entries, False, "Item is Mirrored — no action possible.", False, False
+        if rarity == "Unique":
+            return entries, False, "Unique items cannot be modified with crafting currency.", False, False
         if rarity == "Normal" and act != "vaal":
             return entries, corrupted, "Normal items cannot use this currency directly — upgrade with Transmutation, Alchemy, or an Essence first.", False, False
         if rarity == "Magic" and act in ("exalt", "sinistral_exalt", "dextral_exalt", "chaos", "whittling", "fracture"):
@@ -740,6 +748,10 @@ def simulate_craft_action(
                     continue
                 tmpl = normalize_stat_template(_primary_line(m))
                 if tmpl and tmpl in existing_templates:
+                    continue
+                # Also guard multi-line hybrid mods whose secondary line already exists on the item
+                mlines = [normalize_stat_template(str(cl)) for cl in (m.get("lines") or ()) if str(cl).strip()]
+                if mlines and any(cl in existing_templates for cl in mlines):
                     continue
                 out.append(m)
             return out

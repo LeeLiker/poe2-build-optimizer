@@ -217,3 +217,71 @@ def test_lv20_vs_lv80_profile_differentiation():
     lv80_locked = [len((s.get("ilvl_breakpoints") or {}).get("locked_t1_mods") or []) for s in scenarios if s.get("profile_tier") == "lv80"]
     assert all(c > 0 for c in lv20_locked)
     assert min(lv80_locked) < min(lv20_locked)
+
+
+def test_direct_mirrored_item_blocked():
+    _, poeninja, _ = _load_bundle()
+    affix_data = load_item_affixes(REPO_ROOT / "data" / "compiled" / "item_affixes.json")
+    econ = _econ_from_snapshot(poeninja)
+    staff = (
+        "Item Class: Quarterstaves\n"
+        "Rarity: Rare\n"
+        "Tempest Pillar\n"
+        "Bolting Quarterstaff\n"
+        "--------\n"
+        "Item Level: 84\n"
+        "--------\n"
+        "169% increased Physical Damage\n"
+        "Adds 32 to 54 Physical Damage\n"
+        "22% increased Attack Speed\n"
+        "--------\n"
+        "Mirrored\n"
+    )
+    coach = analyze_item_craft(staff, econ, affix_data=affix_data, archetype="attack_crit")
+    assert "MIRRORED" in str(coach.get("verdict") or "").upper()
+    assert float(coach.get("estimated_craft_cost_ex") or 0.0) == 0.0
+    before_cnt = len(parse_clipboard_item(staff, affix_data)["analyzed_mods"])
+    sim = simulate_craft_action(staff, "exalt", econ, affix_data=affix_data, archetype="attack_crit", trials=20, seed=7)
+    after_cnt = len(parse_clipboard_item(sim["new_item_text"], affix_data)["analyzed_mods"])
+    assert after_cnt == before_cnt
+
+
+def test_direct_unique_item_not_mutated_by_simulator():
+    _, poeninja, _ = _load_bundle()
+    affix_data = load_item_affixes(REPO_ROOT / "data" / "compiled" / "item_affixes.json")
+    econ = _econ_from_snapshot(poeninja)
+    wand = (
+        "Item Class: Wands\n"
+        "Rarity: Unique\n"
+        "Lifesprig\n"
+        "Attuned Wand\n"
+        "--------\n"
+        "Item Level: 18\n"
+        "--------\n"
+        "+15 to maximum Mana\n"
+        "15% increased Cast Speed\n"
+        "+2 to Level of all Spell Skills\n"
+    )
+    before_cnt = len(parse_clipboard_item(wand, affix_data)["analyzed_mods"])
+    sim = simulate_craft_action(wand, "exalt", econ, affix_data=affix_data, archetype="spell_es", trials=20, seed=11)
+    after_cnt = len(parse_clipboard_item(sim["new_item_text"], affix_data)["analyzed_mods"])
+    assert after_cnt == before_cnt
+
+
+def test_single_line_mod_prefers_non_hybrid_group():
+    affix_data = load_item_affixes(REPO_ROOT / "data" / "compiled" / "item_affixes.json")
+    plate = (
+        "Item Class: Body Armours\n"
+        "Rarity: Rare\n"
+        "Iron Shell\n"
+        "Juggernaut Plate\n"
+        "--------\n"
+        "Item Level: 46\n"
+        "--------\n"
+        "20% increased Armour\n"
+        "+6% to Chaos Resistance\n"
+        "+9% to Fire Resistance\n"
+    )
+    parsed = parse_clipboard_item(plate, affix_data)
+    arm_mod = parsed["analyzed_mods"][0]
+    assert arm_mod["group"] == "LocalPhysicalDamageReductionRatingPercent"

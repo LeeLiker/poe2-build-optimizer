@@ -127,3 +127,25 @@ def test_craft_scanner_v2_api_endpoints():
     r_del = client.delete(f"/api/studio/crafts/custom/{rid}")
     assert r_del.status_code == 200
     assert r_del.json()["deleted"] is True
+
+
+def test_craft_scanner_v3_one_essence_rule_and_honest_risk(economy_index):
+    """Every non-reforge craft obeys PoE 2 v1.0 max-1-Essence rule & reports honest probabilistic risk."""
+    routes = scan_profitable_crafts(economy_index, fee_rate=0.02, batch_size=10)
+    assert len(routes) >= 15
+    for r in routes:
+        rid = r["id"]
+        if "reforge" not in rid and "reroll" not in rid:
+            ess = {
+                str(i.get("name") or "").strip().lower()
+                for i in (r.get("inputs") or [])
+                if "essence of " in str(i.get("name") or "").lower()
+            }
+            assert len(ess) <= 1, f"Route {rid} violates PoE 2 1.0 1-Essence rule: {ess}"
+        outcomes = r.get("outcomes") or []
+        max_p = max((float(o.get("prob") or 0.0) for o in outcomes), default=1.0)
+        if max_p < 0.99:
+            assert float(r.get("expected_attempts") or 0.0) > 1.0, f"{rid} missing expected_attempts"
+            zhr = float(r.get("zero_hit_risk_pct") or 0.0)
+            assert 0.0 < zhr < 100.0, f"{rid} has dishonest zero_hit_risk_pct={zhr}"
+        assert -100.0 <= float(r["roi_pct"]) <= 250.0, f"{rid} ROI out of bounds: {r['roi_pct']}%"
