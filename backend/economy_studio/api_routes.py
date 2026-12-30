@@ -38,6 +38,9 @@ class ItemCraftCoachRequest(BaseModel):
     craft_goal: Literal["quick_upgrade", "endgame_bis", "profit_flip"] = "endgame_bis"
     build_input: str | None = None
     previous_item_text: str | None = None
+    coach_mode: Literal["character_leveling", "endgame_trading"] = "endgame_trading"
+    character_level: int | None = Field(default=None, ge=1, le=100)
+    context_mode: str | None = None
 
 
 class CraftSimulateRequest(BaseModel):
@@ -375,6 +378,21 @@ def register_studio_routes(app: FastAPI, state: Any) -> None:
         pob_delta: dict[str, Any] | None = None
         build_target: dict[str, Any] | None = None
         ls = _resolve_live_status(state)
+        eff_level = (
+            req.character_level
+            if req.character_level is not None
+            else (int(ls.get("level") or 0) or int(ls.get("area_level") or 0) or None)
+        )
+        eff_context = req.context_mode or (
+            "leveling"
+            if (req.coach_mode == "character_leveling" and (eff_level or 0) < 65)
+            else "endgame_map"
+        )
+        eff_budget = (
+            "budget"
+            if (req.coach_mode == "character_leveling" and (eff_level or 0) < 65)
+            else ("endgame" if req.coach_mode == "endgame_trading" else req.budget_tier)
+        )
         build_personalization: dict[str, Any] | None = None
         if ls.get("has_active_build") or ls.get("character_name") not in (None, "", "Unknown"):
             prio: list[str] = []
@@ -435,13 +453,16 @@ def register_studio_routes(app: FastAPI, state: Any) -> None:
             economy_index=state.economy_index,
             affix_data=affixes,
             archetype=req.archetype,
-            budget_tier=req.budget_tier,
             build_target=build_target,
             trade_stats=trade_stats,
             league=state.economy_index.league or "Standard",
             previous_item_text=req.previous_item_text,
             build_personalization=build_personalization,
             craft_goal=req.craft_goal,
+            coach_mode=req.coach_mode,
+            character_level=eff_level,
+            context_mode=eff_context,
+            budget_tier=eff_budget,
         )
         result["pob_delta"] = pob_delta
         return result

@@ -9,6 +9,7 @@ from typing import Any
 from backend.pob_data.affix_compiler import (
     get_base_info,
     get_legal_mods_for_base,
+    normalize_stat_template,
     roll_mod_line,
 )
 
@@ -72,6 +73,47 @@ def _matches_target(mod: dict[str, Any], targets: list[dict[str, Any]]) -> bool:
         if any(kw in low for kw in keywords):
             return True
     return False
+
+
+def _is_dead_pool_mod(mod: dict[str, Any], archetype: str) -> bool:
+    from backend.economy_studio.item_craft_coach import _DEAD_KEYWORDS
+
+    for line in mod.get("lines") or ():
+        low = str(line).lower()
+        if any(kw in low for kw in _DEAD_KEYWORDS):
+            return True
+        if archetype in ("spell_es", "minion") and "accuracy" in low:
+            return True
+    return False
+
+
+def _group_max_levels(pool: list[dict[str, Any]]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for m in pool:
+        grp = str(m.get("group") or m.get("id") or "")
+        lvl = int(m.get("level") or 1)
+        if grp and lvl > out.get(grp, 0):
+            out[grp] = lvl
+    return out
+
+
+def _is_keeper_pool_mod(
+    mod: dict[str, Any],
+    targets: list[dict[str, Any]],
+    grp_max: dict[str, int],
+    eff_ilvl: int,
+    archetype: str,
+) -> bool:
+    if _is_dead_pool_mod(mod, archetype):
+        return False
+    if not _matches_target(mod, targets):
+        return False
+    grp = str(mod.get("group") or mod.get("id") or "")
+    mlvl = int(mod.get("level") or 1)
+    best = int(grp_max.get(grp) or mlvl)
+    if eff_ilvl >= 65:
+        return mlvl >= max(best - 18, 55)
+    return mlvl >= max(best - 10, 1)
 
 
 def _existing_groups(parsed: dict[str, Any]) -> set[str]:
@@ -139,25 +181,51 @@ def compute_pool_odds(
     else:
         pre_cur, suf_cur, pre_82, suf_82 = [], [], [], []
 
-    existing = _existing_groups(parsed)
-    pre_cur = [m for m in pre_cur if str(m.get("group") or "") not in existing]
-    suf_cur = [m for m in suf_cur if str(m.get("group") or "") not in existing]
-    pre_82 = [m for m in pre_82 if str(m.get("group") or "") not in existing]
-    suf_82 = [m for m in suf_82 if str(m.get("group") or "") not in existing]
+    existing_groups = _existing_groups(parsed)
+    existing_templates = {
+        normalize_stat_template(str(m.get("text") or ""))
+        for m in (parsed.get("analyzed_mods") or [])
+        if m.get("text")
+    }
+
+    def _filter_existing(pool: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for m in pool:
+            grp = str(m.get("group") or "")
+            if grp and grp in existing_groups:
+                continue
+            tmpl = normalize_stat_template(_primary_line(m))
+            if tmpl and tmpl in existing_templates:
+                continue
+            out.append(m)
+        return out
+
+    pre_cur = _filter_existing(pre_cur)
+    suf_cur = _filter_existing(suf_cur)
+    pre_82 = _filter_existing(pre_82)
+    suf_82 = _filter_existing(suf_82)
 
     t_pre = target_info.get("target_prefixes") or []
     t_suf = target_info.get("target_suffixes") or []
+    arch = str(target_info.get("archetype") or "")
+    pre_grp_max = _group_max_levels(pre_cur)
+    suf_grp_max = _group_max_levels(suf_cur)
 
-    def _hit_pct(pool: list[dict[str, Any]], targets: list[dict[str, Any]]) -> float:
+    def _hit_pct(pool: list[dict[str, Any]], targets: list[dict[str, Any]], grp_max: dict[str, int] | None = None) -> float:
         wp = _pool_weights(pool, base_tags)
         total_w = sum(w for _, w in wp)
         if total_w <= 0:
             return 0.0
-        hit_w = sum(w for m, w in wp if _matches_target(m, targets))
+        if grp_max is not None:
+            hit_w = sum(w for m, w in wp if _is_keeper_pool_mod(m, targets, grp_max, eff_ilvl, arch))
+        else:
+            hit_w = sum(w for m, w in wp if _matches_target(m, targets))
         return round((hit_w / total_w) * 100.0, 1)
 
-    open_pre_hit = _hit_pct(pre_cur, t_pre)
-    open_suf_hit = _hit_pct(suf_cur, t_suf)
+    open_pre_hit = _hit_pct(pre_cur, t_pre, pre_grp_max)
+    open_suf_hit = _hit_pct(suf_cur, t_suf, suf_grp_max)
+    any_pre_hit = _hit_pct(pre_cur, t_pre, None)
+    any_suf_hit = _hit_pct(suf_cur, t_suf, None)
     exp_pre_att = round(100.0 / open_pre_hit, 1) if open_pre_hit > 0 else None
     exp_suf_att = round(100.0 / open_suf_hit, 1) if open_suf_hit > 0 else None
 
@@ -230,6 +298,8 @@ def compute_pool_odds(
     return {
         "open_prefix_hit_pct": open_pre_hit,
         "open_suffix_hit_pct": open_suf_hit,
+        "any_tier_prefix_hit_pct": any_pre_hit,
+        "any_tier_suffix_hit_pct": any_suf_hit,
         "expected_prefix_attempts": exp_pre_att,
         "expected_suffix_attempts": exp_suf_att,
         "expected_ev_cost_ex": round(expected_ev_cost_ex, 2),
@@ -642,21 +712,55 @@ def simulate_craft_action(
     def _run_once(local_rng: random.Random) -> tuple[list[tuple[str, bool]], bool, str, bool, bool]:
         mods = [dict(m) for m in (parsed.get("analyzed_mods") or [])]
         corrupted = bool(parsed.get("corrupted"))
+        rarity = str(parsed.get("rarity") or "Rare")
         entries = [(str(m["text"]), bool(m.get("fractured"))) for m in mods]
         if corrupted:
             return entries, True, "Item is already Corrupted — no action possible.", False, False
+        if rarity == "Normal" and act != "vaal":
+            return entries, corrupted, "Normal items cannot use this currency directly — upgrade with Transmutation, Alchemy, or an Essence first.", False, False
+        if rarity == "Magic" and act in ("exalt", "sinistral_exalt", "dextral_exalt", "chaos", "whittling", "fracture"):
+            return entries, corrupted, "Magic items are capped at 1P/1S — use Augmentation or Regal to Rare first.", False, False
 
         existing = {str(m.get("group") or "") for m in mods if m.get("group")}
+        existing_templates = {
+            normalize_stat_template(str(m.get("text") or ""))
+            for m in mods
+            if m.get("text")
+        }
         open_p = max(0, 3 - sum(1 for m in mods if m["mod_type"] == "Prefix"))
         open_s = max(0, 3 - sum(1 for m in mods if m["mod_type"] == "Suffix"))
         non_frac_idx = [i for i, m in enumerate(mods) if not m.get("fractured")]
 
+        def _eligible_pool(side: str) -> list[dict[str, Any]]:
+            base_pool = legal_pre if side == "Prefix" else legal_suf
+            out: list[dict[str, Any]] = []
+            for m in base_pool:
+                grp = str(m.get("group") or "")
+                if grp and grp in existing:
+                    continue
+                tmpl = normalize_stat_template(_primary_line(m))
+                if tmpl and tmpl in existing_templates:
+                    continue
+                out.append(m)
+            return out
+
+        pre_elig = _eligible_pool("Prefix")
+        suf_elig = _eligible_pool("Suffix")
+        pre_grp_max = _group_max_levels(pre_elig)
+        suf_grp_max = _group_max_levels(suf_elig)
+
         def _pick_and_roll(side: str) -> tuple[str, str]:
-            pool = [m for m in (legal_pre if side == "Prefix" else legal_suf) if str(m.get("group") or "") not in existing]
+            pool = pre_elig if side == "Prefix" else suf_elig
+            targets = t_pre if side == "Prefix" else t_suf
+            grp_max = pre_grp_max if side == "Prefix" else suf_grp_max
             picked = _weighted_pick(pool, base_tags, local_rng) or _fallback_mod(side, local_rng)
             txt = _format_rolled_mod(picked, local_rng)
-            fake_mod = {"text": txt, "tier_label": "T1" if int(picked.get("level") or 0) >= 72 else "Mid", "fractured": False}
-            q = _grade_mod(fake_mod, t_pre if side == "Prefix" else t_suf, arch)
+            if _is_keeper_pool_mod(picked, targets, grp_max, ilvl, arch):
+                q = "keeper"
+            elif _is_dead_pool_mod(picked, arch):
+                q = "dead"
+            else:
+                q = "useful"
             return txt, q
 
         if act in ("exalt", "sinistral_exalt", "dextral_exalt"):

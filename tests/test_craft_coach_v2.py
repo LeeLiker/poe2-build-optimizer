@@ -232,3 +232,55 @@ def test_craft_coach_v2_api_endpoints():
     })
     assert r_rec.status_code == 200
     assert r_rec.json()["compatible"] is True
+
+
+def test_normal_and_magic_exalt_blocked_in_simulator(affix_data, economy_index):
+    normal_wand = "Item Class: Wands\nRarity: Normal\nWithered Wand\n--------\nItem Level: 22\n"
+    magic_ring = (
+        "Item Class: Rings\nRarity: Magic\nSapphire Ring\n--------\nItem Level: 24\n"
+        "--------\n+24% to Cold Resistance (implicit)\n--------\n+28 to maximum Life\n+19% to Fire Resistance\n"
+    )
+    sn = simulate_craft_action(normal_wand, "exalt", economy_index, affix_data=affix_data, archetype="spell_es", trials=50, seed=1)
+    assert len(parse_clipboard_item(sn["new_item_text"], affix_data)["analyzed_mods"]) == 0
+    sm = simulate_craft_action(magic_ring, "exalt", economy_index, affix_data=affix_data, archetype="spell_es", trials=50, seed=2)
+    assert len(parse_clipboard_item(sm["new_item_text"], affix_data)["analyzed_mods"]) == 2
+
+
+def test_base_legal_ilvl_parsing_on_lv20_helmet(affix_data):
+    helm = (
+        "Item Class: Helmets\nRarity: Rare\nDusk Crest\nTwig Circlet\n--------\nItem Level: 26\n"
+        "--------\n+18 to maximum Energy Shield\n+22 to maximum Mana\n+14% to Lightning Resistance\n"
+    )
+    parsed = parse_clipboard_item(helm, affix_data)
+    assert all(int(m["ilvl_req"]) <= 26 for m in parsed["analyzed_mods"])
+
+
+def test_whittling_maul_no_duplicate_attack_speed(affix_data, economy_index):
+    maul = (
+        "Item Class: Two Hand Maces\nRarity: Rare\nTitan Crusher\nForge Maul\n--------\nItem Level: 82\n"
+        "--------\n140% increased Physical Damage\nAdds 32 to 58 Physical Damage\n+110 to maximum Life\n"
+        "16% increased Attack Speed\n+28 to Strength\n+10 to Light Radius\n"
+    )
+    for seed in range(10, 20):
+        sim = simulate_craft_action(maul, "whittling", economy_index, affix_data=affix_data, archetype="attack_armour", trials=20, seed=seed)
+        parsed_after = parse_clipboard_item(sim["new_item_text"], affix_data)
+        as_lines = [m["text"] for m in parsed_after["analyzed_mods"] if "increased attack speed" in m["text"].lower()]
+        assert len(as_lines) <= 1
+
+
+def test_pool_odds_and_mc_parity_on_lv20_and_endgame(affix_data, economy_index):
+    from backend.economy_studio.item_craft_coach import recommend_target_affixes
+
+    helm = (
+        "Item Class: Helmets\nRarity: Rare\nDusk Crest\nTwig Circlet\n--------\nItem Level: 26\n"
+        "--------\n+18 to maximum Energy Shield\n+22 to maximum Mana\n+14% to Lightning Resistance\n"
+    )
+    parsed = parse_clipboard_item(helm, affix_data)
+    t_info = recommend_target_affixes("Helmet", "spell_es", parsed["base_type"], affix_data)
+    odds = compute_pool_odds(parsed, t_info, affix_data, economy_index)
+    p_an = (odds["open_prefix_hit_pct"] + odds["open_suffix_hit_pct"]) / 2.0
+    sim = simulate_craft_action(helm, "exalt", economy_index, affix_data=affix_data, archetype="spell_es", trials=200, seed=42)
+    p_mc = sim["monte_carlo"]["keeper_hit_pct"]
+    assert p_an > 0.0
+    assert abs(p_mc - p_an) <= 10.0
+

@@ -101,3 +101,63 @@ def test_api_accepts_craft_goal(samples):
     assert "guided" in body
     assert "next_move" in body["guided"]
     assert "tooltip_lines" in body["guided"]
+
+
+def test_character_leveling_mode_lv20_blocks_omens_and_returns_char_view(affix_data, economy_index, samples):
+    res = analyze_item_craft(
+        samples["rare_5mod_whittling_ring"],
+        economy_index,
+        affix_data,
+        coach_mode="character_leveling",
+        character_level=20,
+        context_mode="leveling",
+    )
+    assert res["coach_mode"] == "character_leveling"
+    assert res["craft_goal"] == "quick_upgrade"
+    assert res["character_mode"]["character_level"] == 20
+    assert res["character_mode"]["recommended_budget_cap_ex"] <= 15.0
+    assert "Omen of Whittling" not in {c["name"] for s in res["steps"] for c in s["currencies"]}
+
+
+def test_endgame_trading_mode_returns_margin_roi_and_keeper_odds(affix_data, economy_index, samples):
+    res = analyze_item_craft(
+        samples["rare_4mod_es_chest"],
+        economy_index,
+        affix_data,
+        coach_mode="endgame_trading",
+        character_level=85,
+        context_mode="endgame_map",
+    )
+    assert res["coach_mode"] == "endgame_trading"
+    em = res["endgame_trading_mode"]
+    assert em["trade_verdict"] in ("PROFITABLE_CRAFT", "CRAFT_FOR_USE", "BUY_ON_TRADE")
+    assert "net_margin_ex" in em and "roi_pct" in em
+    assert "keeper_prefix_hit_pct" in em and "keeper_suffix_hit_pct" in em
+    assert 0.0 <= em["keeper_prefix_hit_pct"] <= 100.0
+    assert 0.0 <= em["keeper_suffix_hit_pct"] <= 100.0
+
+
+def test_api_accepts_coach_mode_and_character_level(samples):
+    from backend.api import create_app
+
+    app = create_app(enable_pob_engine=False)
+    client = TestClient(app)
+
+    r = client.post("/api/studio/item-craft-coach", json={
+        "item_text": samples["rare_4mod_es_chest"],
+        "coach_mode": "character_leveling",
+        "character_level": 20,
+    })
+    assert r.status_code == 200
+    body = r.json()
+    assert body["coach_mode"] == "character_leveling"
+    assert body["character_mode"]["character_level"] == 20
+
+    r2 = client.post("/api/studio/item-craft-coach", json={
+        "item_text": samples["rare_4mod_es_chest"],
+        "coach_mode": "endgame_trading",
+    })
+    assert r2.status_code == 200
+    body2 = r2.json()
+    assert body2["coach_mode"] == "endgame_trading"
+    assert "endgame_trading_mode" in body2

@@ -196,6 +196,9 @@ export function analyzeItemCraftCoach(req: {
   archetype?: string;
   budget_tier?: "budget" | "mid" | "endgame";
   craft_goal?: "quick_upgrade" | "endgame_bis" | "profit_flip";
+  coach_mode?: "character_leveling" | "endgame_trading";
+  character_level?: number | null;
+  context_mode?: string | null;
   build_input?: string | null;
   previous_item_text?: string | null;
 }): Promise<ItemCraftCoachResponse> {

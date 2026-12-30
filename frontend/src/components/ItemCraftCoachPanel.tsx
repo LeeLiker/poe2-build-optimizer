@@ -25,9 +25,11 @@ import {
   createCustomCraft,
   evaluateRecombinator,
   fetchCraftCoachSamples,
+  fetchLiveStatus,
   simulateCraftCoach,
 } from "../api/studioClient";
 import type {
+  CraftCoachMode,
   CraftCoachSample,
   CraftCoachStep,
   CraftGoal,
@@ -120,6 +122,15 @@ function StepCard({ step }: { step: CraftCoachStep }) {
   );
 }
 
+const LEVEL_PRESETS: { value: number | "live"; label: string }[] = [
+  { value: "live", label: "Live" },
+  { value: 20, label: "Lv 20" },
+  { value: 50, label: "Lv 50" },
+  { value: 80, label: "Lv 80" },
+];
+
+const ENDGAME_GOAL_PILLS = GOAL_PILLS.filter((gp) => gp.value !== "quick_upgrade");
+
 export function ItemCraftCoachPanel({
   onNavigateTab,
   requestedSampleId,
@@ -128,7 +139,14 @@ export function ItemCraftCoachPanel({
   onItemTextConsumed,
 }: ItemCraftCoachPanelProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const [mode, setMode] = useState<"single" | "recombine">("single");
+  const [mode, setMode] = useState<"character_leveling" | "endgame_trading" | "recombine">("endgame_trading");
+  const [levelPreset, setLevelPreset] = useState<number | "live">("live");
+  const [liveCharInfo, setLiveCharInfo] = useState<{
+    name: string;
+    level: number;
+    area_level: number;
+    act_label: string;
+  } | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>("plan");
   const [craftGoal, setCraftGoal] = useState<CraftGoal>(() => {
     const saved = loadString(STORAGE_KEYS.craftGoal, "endgame_bis");
@@ -166,18 +184,31 @@ export function ItemCraftCoachPanel({
     trackDiff = true,
     overridePrev?: string | null,
     goalOverride?: CraftGoal,
-    archOverride?: string
+    archOverride?: string,
+    modeOverride?: CraftCoachMode,
+    levelOverride?: number | "live"
   ) {
     if (!text.trim()) return;
     setLoading(true);
     setError(null);
     const prevToSend = overridePrev !== undefined ? overridePrev : trackDiff ? prevItemText : null;
+    const activeMode: CraftCoachMode =
+      modeOverride ?? (mode === "character_leveling" ? "character_leveling" : "endgame_trading");
+    const chosenLvl = levelOverride ?? levelPreset;
+    const effLvl =
+      typeof chosenLvl === "number"
+        ? chosenLvl
+        : liveCharInfo?.level || liveCharInfo?.area_level || null;
+    const isCharLow = activeMode === "character_leveling" && (effLvl ?? 80) < 65;
     try {
       const res = await analyzeItemCraftCoach({
         item_text: text,
         archetype: archOverride ?? archetype,
-        budget_tier: "mid",
-        craft_goal: goalOverride ?? craftGoal,
+        budget_tier: activeMode === "character_leveling" ? (isCharLow ? "budget" : "mid") : "endgame",
+        craft_goal: isCharLow ? "quick_upgrade" : (goalOverride ?? craftGoal),
+        coach_mode: activeMode,
+        character_level: activeMode === "character_leveling" ? effLvl : undefined,
+        context_mode: activeMode === "character_leveling" ? (isCharLow ? "leveling" : "endgame_map") : "endgame_map",
         previous_item_text: prevToSend || undefined,
       });
       setResult(res);
@@ -193,6 +224,19 @@ export function ItemCraftCoachPanel({
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      try {
+        const ls = await fetchLiveStatus();
+        if (!cancelled && ls) {
+          setLiveCharInfo({
+            name: ls.character_name || "",
+            level: ls.level || 0,
+            area_level: ls.area_level || 0,
+            act_label: ls.act_label || "",
+          });
+        }
+      } catch {
+        /* silent read-only fallback */
+      }
       try {
         const data = await fetchCraftCoachSamples();
         const fetched = Array.isArray(data) ? data : data.items;
@@ -227,7 +271,7 @@ export function ItemCraftCoachPanel({
     externalRequestRef.current = true;
     const found = samples.find((s) => s.id === requestedSampleId);
     if (found) {
-      setMode("single");
+      setMode("endgame_trading");
       setItemText(found.item_text);
       setActiveSampleId(found.id);
       setEditorOpen(false);
@@ -240,7 +284,7 @@ export function ItemCraftCoachPanel({
   useEffect(() => {
     if (!requestedItemText || !requestedItemText.trim()) return;
     externalRequestRef.current = true;
-    setMode("single");
+    setMode("endgame_trading");
     setItemText(requestedItemText);
     setActiveSampleId("");
     setEditorOpen(false);
@@ -368,6 +412,20 @@ export function ItemCraftCoachPanel({
     }
   }
 
+  function handleModeSwitch(nextMode: "character_leveling" | "endgame_trading" | "recombine") {
+    setMode(nextMode);
+    if (nextMode !== "recombine" && itemText.trim()) {
+      runAnalysis(itemText, false, null, craftGoal, archetype, nextMode);
+    }
+  }
+
+  function handleLevelPresetChange(nextLvl: number | "live") {
+    setLevelPreset(nextLvl);
+    if (itemText.trim()) {
+      runAnalysis(itemText, false, null, craftGoal, archetype, "character_leveling", nextLvl);
+    }
+  }
+
   const guided = result?.guided;
   const nextMove = guided?.next_move;
   const cvb = guided?.craft_vs_buy;
@@ -380,36 +438,65 @@ export function ItemCraftCoachPanel({
           <div className="coach-mode-strip">
             <button
               type="button"
-              className={`coach-mode-btn ${mode === "single" ? "active" : ""}`}
-              onClick={() => setMode("single")}
+              className={`coach-mode-btn ${mode === "character_leveling" ? "active" : ""}`}
+              onClick={() => handleModeSwitch("character_leveling")}
             >
-              <Wrench size={13} /> Craft Helper
+              <Target size={13} /> Character &amp; Level
+            </button>
+            <button
+              type="button"
+              className={`coach-mode-btn ${mode === "endgame_trading" ? "active" : ""}`}
+              onClick={() => handleModeSwitch("endgame_trading")}
+            >
+              <Wrench size={13} /> Endgame Trading
             </button>
             <button
               type="button"
               className={`coach-mode-btn ${mode === "recombine" ? "active" : ""}`}
-              onClick={() => setMode("recombine")}
+              onClick={() => handleModeSwitch("recombine")}
             >
               <GitMerge size={13} /> Recombinator
             </button>
           </div>
 
-          {mode === "single" && (
+          {mode !== "recombine" && (
             <>
-              <div className="coach-goal-strip" title="Adapt crafting advice to your goal">
-                <span className="coach-goal-lbl">Goal:</span>
-                {GOAL_PILLS.map((gp) => (
-                  <button
-                    key={gp.value}
-                    type="button"
-                    title={gp.desc}
-                    className={`coach-goal-pill ${craftGoal === gp.value ? "active" : ""}`}
-                    onClick={() => handleGoalChange(gp.value)}
-                  >
-                    {gp.label}
-                  </button>
-                ))}
-              </div>
+              {mode === "character_leveling" ? (
+                <div className="coach-level-strip" title="Check item usability & safe budget for character level">
+                  <span className="coach-goal-lbl">Level:</span>
+                  {LEVEL_PRESETS.map((lp) => {
+                    const liveSuffix =
+                      lp.value === "live" && liveCharInfo
+                        ? ` (${liveCharInfo.level || liveCharInfo.area_level || "?"})`
+                        : "";
+                    return (
+                      <button
+                        key={String(lp.value)}
+                        type="button"
+                        className={`coach-goal-pill ${levelPreset === lp.value ? "active" : ""}`}
+                        onClick={() => handleLevelPresetChange(lp.value)}
+                      >
+                        {lp.label}{liveSuffix}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="coach-goal-strip" title="Adapt endgame trading advice to your goal">
+                  <span className="coach-goal-lbl">Goal:</span>
+                  {ENDGAME_GOAL_PILLS.map((gp) => (
+                    <button
+                      key={gp.value}
+                      type="button"
+                      title={gp.desc}
+                      className={`coach-goal-pill ${craftGoal === gp.value ? "active" : ""}`}
+                      onClick={() => handleGoalChange(gp.value)}
+                    >
+                      {gp.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <button type="button" className="coach-paste-cta" onClick={openPasteEditor}>
                 <ClipboardPaste size={13} /> Paste New / Updated Item
               </button>
@@ -417,7 +504,7 @@ export function ItemCraftCoachPanel({
           )}
         </div>
 
-        {mode === "single" && samples.length > 0 && (
+        {mode !== "recombine" && samples.length > 0 && (
           <div className="coach-samples-row">
             <span className="coach-goal-lbl">Examples:</span>
             {samples.map((s) => (
@@ -436,7 +523,7 @@ export function ItemCraftCoachPanel({
           </div>
         )}
 
-        {mode === "single" && editorOpen && (
+        {mode !== "recombine" && editorOpen && (
           <div className="coach-collapsible-editor">
             <textarea
               ref={textareaRef}
@@ -564,6 +651,113 @@ export function ItemCraftCoachPanel({
               <button type="button" className="coach-pill" onClick={handleResetSession}>
                 <RotateCcw size={12} /> Reset
               </button>
+            </div>
+          )}
+
+          {/* ─── Dedicated Mode Summary Card (Character & Level vs Endgame Trading) ─── */}
+          {mode === "character_leveling" && result.character_mode && (
+            <div className="coach-mode-card coach-char-card glass-card">
+              <div className="coach-mode-header">
+                <span className="coach-verdict-badge">
+                  <Target size={12} /> Character &amp; Level
+                </span>
+                <span className="coach-verdict-meta">
+                  {result.character_mode.character_name || result.character_mode.active_build_label || "Active Character"}
+                  {" · "}Lv {result.character_mode.character_level || "Auto"} ({result.character_mode.context_mode})
+                </span>
+                <span className={result.character_mode.usable_now ? "coach-badge-usable" : "coach-badge-locked"}>
+                  {result.character_mode.usable_now ? "Usable Now" : `Needs +${result.character_mode.level_gap} Lvls`}
+                </span>
+                <span className="coach-pill">
+                  ilvl {result.character_mode.ilvl} · {result.character_mode.locked_t1_count} locked T1
+                </span>
+                <span className="coach-pill">
+                  Cap: {fmtEx(result.character_mode.recommended_budget_cap_ex)} ex
+                </span>
+                {result.pob_delta && (result.pob_delta.dps_pct !== undefined || result.pob_delta.ehp_pct !== undefined) && (
+                  <span className="coach-pill">
+                    PoB2: DPS {(result.pob_delta.dps_pct ?? 0) >= 0 ? "+" : ""}{(result.pob_delta.dps_pct ?? 0).toFixed(1)}%
+                    {" / "}EHP {(result.pob_delta.ehp_pct ?? 0) >= 0 ? "+" : ""}{(result.pob_delta.ehp_pct ?? 0).toFixed(1)}%
+                  </span>
+                )}
+              </div>
+              <p className="coach-summary-reason">{result.character_mode.summary}</p>
+              <div className="coach-currency-chips">
+                <span className="coach-goal-lbl">Safe Currencies:</span>
+                {result.character_mode.safe_currencies.map((sc, i) => (
+                  <span key={i} className="coach-currency-chip">{sc}</span>
+                ))}
+                {result.character_mode.priority_stats.length > 0 && (
+                  <>
+                    <span className="coach-goal-lbl">Priority:</span>
+                    {result.character_mode.priority_stats.map((ps, i) => (
+                      <span key={`ps-${i}`} className="coach-pill">{ps}</span>
+                    ))}
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {mode === "endgame_trading" && result.endgame_trading_mode && (
+            <div className="coach-mode-card coach-trade-card glass-card">
+              <div className="coach-mode-header">
+                <span className="coach-verdict-badge">
+                  <Wrench size={12} /> {result.endgame_trading_mode.trade_verdict.replace(/_/g, " ")}
+                </span>
+                <span className="coach-verdict-meta">
+                  {result.endgame_trading_mode.league} · ilvl {result.endgame_trading_mode.ilvl}
+                  {result.endgame_trading_mode.ilvl_endgame_ready ? " (Endgame Ready)" : " (Low Base)"}
+                </span>
+                {result.endgame_trading_mode.similar_trade_url && (
+                  <a
+                    className="coach-trade-link"
+                    href={result.endgame_trading_mode.similar_trade_url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <ExternalLink size={12} /> Open Trade Search
+                  </a>
+                )}
+              </div>
+              <div className="coach-mode-grid">
+                <div className="coach-trade-metric">
+                  <span>EV Cost</span>
+                  <strong>{fmtDiv(result.endgame_trading_mode.ev_cost_div)} div</strong>
+                  <small>{fmtEx(result.endgame_trading_mode.ev_cost_ex)} ex</small>
+                </div>
+                <div className="coach-trade-metric">
+                  <span>Finished Value</span>
+                  <strong>{fmtDiv(result.endgame_trading_mode.finished_value_div)} div</strong>
+                  <small>{fmtEx(result.endgame_trading_mode.finished_value_ex)} ex</small>
+                </div>
+                <div className="coach-trade-metric">
+                  <span>Net Margin / ROI</span>
+                  <strong>
+                    {result.endgame_trading_mode.net_margin_div >= 0 ? "+" : ""}
+                    {fmtDiv(result.endgame_trading_mode.net_margin_div)} div
+                  </strong>
+                  <small>{result.endgame_trading_mode.roi_pct >= 0 ? "+" : ""}{result.endgame_trading_mode.roi_pct}% ROI</small>
+                </div>
+                <div className="coach-trade-metric">
+                  <span>Keeper Hit (P / S)</span>
+                  <strong>
+                    {result.endgame_trading_mode.keeper_prefix_hit_pct.toFixed(1)}% / {result.endgame_trading_mode.keeper_suffix_hit_pct.toFixed(1)}%
+                  </strong>
+                  <small>
+                    Any: {result.endgame_trading_mode.any_tier_prefix_hit_pct.toFixed(1)}% / {result.endgame_trading_mode.any_tier_suffix_hit_pct.toFixed(1)}%
+                  </small>
+                </div>
+                <div className="coach-trade-metric">
+                  <span>Fracture</span>
+                  <strong>{result.endgame_trading_mode.fracture_verdict}</strong>
+                  <small>
+                    {result.endgame_trading_mode.funding_minutes != null
+                      ? `~${result.endgame_trading_mode.funding_minutes}m farm`
+                      : "Atlas ready"}
+                  </small>
+                </div>
+              </div>
             </div>
           )}
 

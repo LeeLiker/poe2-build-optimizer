@@ -488,6 +488,48 @@ export interface CraftGuidedPayload {
   tooltip_lines: CraftTooltipLine[];
 }
 
+export type CraftCoachMode = "character_leveling" | "endgame_trading";
+
+export interface CraftCharacterModeView {
+  character_name: string;
+  active_build_label: string;
+  character_level: number;
+  context_mode: string;
+  item_req_level: number;
+  usable_now: boolean;
+  level_gap: number;
+  ilvl: number;
+  locked_t1_count: number;
+  locked_t1_note: string;
+  safe_currencies: string[];
+  recommended_budget_cap_ex: number;
+  priority_stats: string[];
+  summary: string;
+}
+
+export interface CraftEndgameTradingModeView {
+  league: string;
+  ilvl: number;
+  ilvl_endgame_ready: boolean;
+  craft_cost_ex: number;
+  craft_cost_div: number;
+  ev_cost_ex: number;
+  ev_cost_div: number;
+  finished_value_ex: number;
+  finished_value_div: number;
+  net_margin_ex: number;
+  net_margin_div: number;
+  roi_pct: number;
+  keeper_prefix_hit_pct: number;
+  keeper_suffix_hit_pct: number;
+  any_tier_prefix_hit_pct: number;
+  any_tier_suffix_hit_pct: number;
+  fracture_verdict: string;
+  similar_trade_url?: string | null;
+  funding_minutes?: number | null;
+  trade_verdict: "PROFITABLE_CRAFT" | "CRAFT_FOR_USE" | "BUY_ON_TRADE" | string;
+}
+
 export interface ItemCraftCoachResponse {
   parsed: {
     item_class: string;
@@ -551,6 +593,9 @@ export interface ItemCraftCoachResponse {
     req_met?: boolean;
   } | null;
   data_source: string;
+  coach_mode?: CraftCoachMode;
+  character_mode?: CraftCharacterModeView;
+  endgame_trading_mode?: CraftEndgameTradingModeView;
 }
 
 export interface LiveCharacterInfo {

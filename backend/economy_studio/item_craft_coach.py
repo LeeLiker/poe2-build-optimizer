@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from backend.pob_data.affix_compiler import normalize_stat_template
+from backend.pob_data.affix_compiler import get_legal_mods_for_base, normalize_stat_template
 
 # ---------------------------------------------------------------------------
 # Slot mapping & metadata filtering
@@ -333,6 +333,13 @@ def parse_clipboard_item(
 
     slot = _detect_slot(item_class, raw)
     mod_index, group_max_ilvl = _build_mod_index(affix_data)
+    if affix_data:
+        legal_pre, legal_suf = get_legal_mods_for_base(
+            affix_data, base_type, slot, max_ilvl=max(item_level or 82, 82)
+        )
+        legal_index, legal_group_max = _build_mod_index({"mods": legal_pre + legal_suf})
+    else:
+        legal_index, legal_group_max = {}, {}
 
     analyzed_mods: list[dict[str, Any]] = []
     prefix_count = 0
@@ -340,7 +347,14 @@ def parse_clipboard_item(
 
     for text, fractured in explicit_entries:
         norm = normalize_stat_template(text)
-        candidates = mod_index.get(norm) or []
+        legal_cands_any = legal_index.get(norm) or []
+        legal_cands_ilvl = [
+            m for m in legal_cands_any
+            if item_level <= 0 or int(m.get("level") or 1) <= item_level
+        ]
+        global_cands = mod_index.get(norm) or []
+        candidates = legal_cands_ilvl or legal_cands_any or global_cands
+        use_group_max = legal_group_max if (legal_cands_ilvl or legal_cands_any) else group_max_ilvl
         val_matches = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", text)]
         item_val = val_matches[0] if val_matches else None
         if candidates:
@@ -370,7 +384,7 @@ def parse_clipboard_item(
             mtype = str(best.get("type") or _classify_mod_fallback(text))
             grp = str(best.get("group") or best.get("id") or "")
             ilvl_req = int(best.get("level") or _estimate_mod_ilvl(text))
-            max_ilvl = int(group_max_ilvl.get(grp, max(ilvl_req, 81)))
+            max_ilvl = int(use_group_max.get(grp, group_max_ilvl.get(grp, max(ilvl_req, 81))))
         else:
             mtype = _classify_mod_fallback(text)
             grp = ""
@@ -907,10 +921,19 @@ def analyze_item_craft(
     build_personalization: dict[str, Any] | None = None,
     atlas_strategies: list[dict[str, Any]] | None = None,
     craft_goal: str = "endgame_bis",
+    coach_mode: str = "endgame_trading",
 ) -> dict[str, Any]:
     goal = (craft_goal or "endgame_bis").strip().lower()
     if goal not in ("quick_upgrade", "endgame_bis", "profit_flip"):
         goal = "endgame_bis"
+    mode_norm = (coach_mode or "endgame_trading").strip().lower()
+    if mode_norm not in ("character_leveling", "endgame_trading"):
+        mode_norm = "endgame_trading"
+    eff_char_lvl = int(character_level or (build_personalization or {}).get("level") or 0)
+    is_low_level_char = (mode_norm == "character_leveling") and (0 < eff_char_lvl < 65)
+    if is_low_level_char:
+        goal = "quick_upgrade"
+        budget_tier = "budget"
     """Full PoE 2 crafting verdict, 3P/3S matrix, live currency steps & target card."""
     snap = getattr(economy_index, "_snap", None) or {}
     rates = snap.get("rates") or {}
@@ -1749,6 +1772,66 @@ def analyze_item_craft(
     except Exception:
         funding_bridge = None
 
+    m_req = re.search(r"Level:\s*(\d+)", item_text or "")
+    req_level = int(m_req.group(1)) if m_req else 1
+    bp_info = pool_odds.get("ilvl_breakpoints") or {}
+    character_mode = {
+        "character_name": str((build_personalization or {}).get("character_name") or ""),
+        "active_build_label": str((build_personalization or {}).get("active_build_label") or ""),
+        "character_level": eff_char_lvl,
+        "context_mode": str(context_mode or "endgame_map"),
+        "item_req_level": req_level,
+        "usable_now": (eff_char_lvl == 0) or (req_level <= eff_char_lvl),
+        "level_gap": max(0, req_level - eff_char_lvl) if eff_char_lvl > 0 else 0,
+        "ilvl": ilvl,
+        "locked_t1_count": len(bp_info.get("locked_t1_mods") or []),
+        "locked_t1_note": str(bp_info.get("note") or ""),
+        "safe_currencies": (
+            ["Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb", "Lesser Essence"]
+            if is_low_level_char
+            else ["Exalted Orb", "Chaos Orb", "Greater Essence", "Omen of Sinistral/Dextral Exaltation"]
+        ),
+        "recommended_budget_cap_ex": 15.0 if is_low_level_char else round(max(float(est_cost_ex or 0.0), 50.0), 1),
+        "priority_stats": list((build_personalization or {}).get("priority_stats") or []),
+        "summary": (
+            f"Lv {eff_char_lvl} leveling check: item req Lv {req_level} ({'usable now' if req_level <= eff_char_lvl else f'needs +{req_level - eff_char_lvl} lvls'})."
+            if is_low_level_char
+            else f"Character check (Lv {eff_char_lvl or 'Endgame'}): ilvl {ilvl} {parsed['base_type']} ({slot})."
+        ),
+    }
+
+    ev_cost_ex = float(pool_odds.get("expected_ev_cost_ex") or 0.0)
+    eff_cost_ex = max(float(est_cost_ex or 0.0), ev_cost_ex)
+    net_margin_ex = round(float(est_val_ex or 0.0) - eff_cost_ex, 2)
+    roi_pct = round((net_margin_ex / eff_cost_ex) * 100.0, 1) if eff_cost_ex > 0 else 0.0
+    trade_verdict = (
+        "BUY_ON_TRADE"
+        if parsed["corrupted"] or net_margin_ex < -50.0 or (ilvl > 0 and ilvl < 78)
+        else ("PROFITABLE_CRAFT" if net_margin_ex > 0.0 and roi_pct >= 15.0 else "CRAFT_FOR_USE")
+    )
+    endgame_trading_mode = {
+        "league": league or "Standard",
+        "ilvl": ilvl,
+        "ilvl_endgame_ready": ilvl >= 81,
+        "craft_cost_ex": round(float(est_cost_ex or 0.0), 2),
+        "craft_cost_div": round(float(est_cost_ex or 0.0) / ex_per_div, 3) if ex_per_div > 0 else 0.0,
+        "ev_cost_ex": round(ev_cost_ex, 2),
+        "ev_cost_div": round(ev_cost_ex / ex_per_div, 3) if ex_per_div > 0 else 0.0,
+        "finished_value_ex": round(float(est_val_ex or 0.0), 2),
+        "finished_value_div": round(float(est_val_ex or 0.0) / ex_per_div, 2) if ex_per_div > 0 else 0.0,
+        "net_margin_ex": net_margin_ex,
+        "net_margin_div": round(net_margin_ex / ex_per_div, 2) if ex_per_div > 0 else 0.0,
+        "roi_pct": roi_pct,
+        "keeper_prefix_hit_pct": float(pool_odds.get("open_prefix_hit_pct") or 0.0),
+        "keeper_suffix_hit_pct": float(pool_odds.get("open_suffix_hit_pct") or 0.0),
+        "any_tier_prefix_hit_pct": float(pool_odds.get("any_tier_prefix_hit_pct") or 0.0),
+        "any_tier_suffix_hit_pct": float(pool_odds.get("any_tier_suffix_hit_pct") or 0.0),
+        "fracture_verdict": str(((advanced_options.get("fracture_ev") or {}).get("verdict")) or ((advanced_options.get("fracture_ev") or {}).get("reason")) or "N/A"),
+        "similar_trade_url": similar_trade_url,
+        "funding_minutes": (funding_bridge.get("fastest_strategy") or {}).get("minutes_needed") if funding_bridge else None,
+        "trade_verdict": trade_verdict,
+    }
+
     return {
         "parsed": parsed,
         "archetype": arch,
@@ -1781,5 +1864,8 @@ def analyze_item_craft(
         "funding_bridge": funding_bridge,
         "craft_goal": goal,
         "guided": guided,
+        "coach_mode": mode_norm,
+        "character_mode": character_mode,
+        "endgame_trading_mode": endgame_trading_mode,
         "data_source": "poe.ninja live currency/omen prices + PoB2 item_affixes.json",
     }
