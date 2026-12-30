@@ -739,7 +739,7 @@ def build_passive_route(
                 elif is_pure_def and def_ratio < 0.34:
                     path_value *= 4.2
 
-            efficiency = path_value / (d ** 1.05) if d > 0 else 0.0
+            efficiency = path_value / (d ** 1.15) if d > 0 else 0.0
 
             if efficiency > best_efficiency:
                 best_efficiency = efficiency

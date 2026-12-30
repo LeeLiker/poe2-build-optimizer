@@ -77,3 +77,48 @@ def test_profile_synthetic_attack_build_detects_uncapped_res():
     assert "negative_chaos_res" in gap_ids
     assert "low_pool_critical" in gap_ids
     assert "empty_socket_weapon_1" in gap_ids
+
+
+def test_reduced_grenade_damage_is_negative():
+    weights = {"weapon_damage": 2.4, "attack_damage": 2.6}
+    assert score_stat_lines(["80% reduced Grenade Damage"], weights)["offense"] < 0.0
+    assert score_stat_lines(["5% reduced Attack Speed with Crossbows"], {"attack_speed": 3.2})["offense"] < 0.0
+
+
+def test_offerings_and_shades_life_ignored():
+    weights = {"life": 0.34, "recoup": 0.40}
+    assert score_stat_lines(
+        ["Offerings have 30% increased Maximum Life", "Recover 3% of maximum Life when you create an Offering"],
+        weights,
+    )["defense"] == 0.0
+    assert score_stat_lines(
+        ["Shades have 25% increased maximum Life", "You Recoup 10% of damage taken by your Shades as Life"],
+        weights,
+    )["defense"] == 0.0
+
+
+def test_armour_break_duration_not_armour_defense():
+    weights = {"armour": 0.38, "global_defence": 0.65}
+    assert score_stat_lines(["100% increased Armour Break Duration"], weights)["defense"] == 0.0
+
+
+def test_new_armour_and_life_regen_patterns_score_positive():
+    weights = {"armour": 0.38, "armour_ele": 0.70, "life_regen": 0.80}
+    assert score_stat_lines(["+30% of Armour also applies to Fire Damage"], weights)["defense"] > 0.0
+    assert score_stat_lines(["20% increased Life Regeneration rate"], weights)["defense"] > 0.0
+    assert score_stat_lines(
+        ["Gain Armour equal to 150% of total Strength Requirements of Equipped Boots, Gloves and Helmet"],
+        weights,
+    )["defense"] > 0.0
+    assert score_stat_lines(["15% increased Life Recovery rate"], weights)["defense"] > 0.0
+    assert score_stat_lines(["40% increased Flask Life Recovery rate"], weights)["defense"] > 0.0
+    assert score_stat_lines(["Recover 3% of maximum Life on Kill"], weights)["defense"] > 0.0
+    assert score_stat_lines(["20% reduced Life Regeneration Rate of targets per Impale"], weights)["defense"] == 0.0
+
+
+def test_conditional_uptime_discounting():
+    weights = {"attack_damage": 2.6}
+    uncond = score_stat_lines(["25% increased Attack Damage"], weights)["offense"]
+    low_life = score_stat_lines(["25% increased Attack Damage when on Low Life"], weights)["offense"]
+    surrounded = score_stat_lines(["25% increased Attack Damage while Surrounded"], weights)["offense"]
+    assert 0.0 < low_life < surrounded < uncond

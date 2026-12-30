@@ -281,15 +281,21 @@ def _build_stat_weights(
         w["life"] = 0.0
         w["global_defence"] = 0.75
     elif archetype == "life_evasion":
-        w["life"] = 0.22
-        w["evasion"] = 0.16
-        w["energy_shield"] = 0.06
+        w["life"] = 0.38
+        w["evasion"] = 0.38
+        w["deflection"] = 0.65
+        w["energy_shield"] = 0.04
         w["global_defence"] = 0.6
+        w["life_regen"] = 0.45
     elif archetype == "life_armour":
-        w["life"] = 0.22
-        w["armour"] = 0.16
-        w["energy_shield"] = 0.06
-        w["global_defence"] = 0.6
+        w["life"] = 0.44
+        w["armour"] = 0.38
+        w["energy_shield"] = 0.0
+        w["global_defence"] = 0.65
+        w["armour_ele"] = 0.70
+        w["life_regen"] = 0.80
+        w["recoup"] = 0.45
+        w["stun_threshold"] = 0.25
 
     w["fire_res"] = 0.45
     w["cold_res"] = 0.45

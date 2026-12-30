@@ -191,7 +191,7 @@ _PATTERNS: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(r"(\d+(?:\.\d+)?)%\s+reduced\s+Attack\s+Speed\s+with\s+(Crossbows|Bows|Swords|Axes|Maces|Daggers|Claws|Spears|Quarterstaves|Talismans|Flails)", re.I),
-        lambda m: [("attack_speed", -float(m.group(1)) * 0.8, f"-{m.group(1)}% {m.group(2)} AS")],
+        lambda m: [("attack_speed", float(m.group(1)) * 0.8, f"-{m.group(1)}% {m.group(2)} AS")],
     ),
     (
         re.compile(r"(\d+(?:\.\d+)?)%\s+reduced\s+Grenade\s+Detonation\s+Time", re.I),
@@ -211,7 +211,7 @@ _PATTERNS: list[tuple[re.Pattern[str], Any]] = [
     ),
     (
         re.compile(r"(\d+(?:\.\d+)?)%\s+reduced\s+Grenade\s+Damage", re.I),
-        lambda m: [("weapon_damage", -float(m.group(1)) * 1.1, f"-{m.group(1)}% Grenade Dmg")],
+        lambda m: [("weapon_damage", float(m.group(1)) * 1.1, f"-{m.group(1)}% Grenade Dmg")],
     ),
     # Traps & Mines & Hazards
     (
@@ -297,8 +297,8 @@ _PATTERNS: list[tuple[re.Pattern[str], Any]] = [
         lambda m: [("deflection", float(m.group(1)) * 0.4, f"+{m.group(1)}% Deflection")],
     ),
     (
-        re.compile(r"\+(\d+(?:\.\d+)?)%\s+of\s+Armour\s+also\s+applies\s+to\s+Elemental\s+Damage", re.I),
-        lambda m: [("armour_ele", float(m.group(1)) * 1.2, f"+{m.group(1)}% Armour vs Ele")],
+        re.compile(r"\+(\d+(?:\.\d+)?)%\s+of\s+Armour\s+also\s+applies\s+to\s+(Fire|Cold|Lightning|Elemental)\s+Damage", re.I),
+        lambda m: [("armour_ele", float(m.group(1)) * (1.2 if m.group(2).lower() == "elemental" else 0.65), f"+{m.group(1)}% Armour vs {m.group(2).title()}")],
     ),
     (
         re.compile(r"(\d+(?:\.\d+)?)%\s+faster\s+start\s+of\s+Energy\s+Shield\s+Recharge", re.I),
@@ -311,6 +311,22 @@ _PATTERNS: list[tuple[re.Pattern[str], Any]] = [
     (
         re.compile(r"Regenerate\s+(\d+(?:\.\d+)?)%\s+of\s+maximum\s+Life\s+per\s+second", re.I),
         lambda m: [("life_regen", float(m.group(1)) * 8.0, f"{m.group(1)}% Life Regen/s")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Life\s+Regeneration\s+Rate", re.I),
+        lambda m: [("life_regen", float(m.group(1)) * 0.6, f"+{m.group(1)}% Life Regen Rate")],
+    ),
+    (
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+(?:Flask\s+)?Life\s+Recovery\s+(?:rate|from\s+Flasks)", re.I),
+        lambda m: [("life_regen", float(m.group(1)) * 0.55, f"+{m.group(1)}% Life Recovery")],
+    ),
+    (
+        re.compile(r"Recover\s+(\d+(?:\.\d+)?)%\s+of\s+maximum\s+Life\s+on\s+Kill", re.I),
+        lambda m: [("life_regen", float(m.group(1)) * 4.0, f"Recover {m.group(1)}% Life on Kill")],
+    ),
+    (
+        re.compile(r"Gain\s+Armour\s+equal\s+to\s+(\d+(?:\.\d+)?)%\s+of\s+total\s+Strength\s+Requirements", re.I),
+        lambda m: [("armour", float(m.group(1)) * 0.4, f"{m.group(1)}% Str Req as Armour")],
     ),
     (
         re.compile(r"(\d+(?:\.\d+)?)%\s+of\s+(?:Elemental\s+)?Damage\s+taken\s+Recouped\s+as\s+(?:Life|Energy\s+Shield)", re.I),
@@ -502,7 +518,7 @@ _PATTERNS: list[tuple[re.Pattern[str], Any]] = [
         lambda m: [("armour", float(m.group(1)) * 0.25, f"+{float(m.group(1)):g} Armour")],
     ),
     (
-        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Armour", re.I),
+        re.compile(r"(\d+(?:\.\d+)?)%\s+increased\s+Armour(?!\s+Break|\s+Explosion)", re.I),
         lambda m: [("armour", float(m.group(1)) * 1.5, f"+{float(m.group(1)):g}% Armour")],
     ),
     (
@@ -630,9 +646,16 @@ def score_stat_lines(
             "while parrying",
             "successfully parrying",
             "exited your presence",
+            "offerings have",
+            "shades have",
+            "when you create an offering",
+            "taken by your shades",
+            "by your shades",
+            "of targets",
         ]
         if not is_shapeshift:
             niche_kws.append("while shapeshifted")
+            niche_kws.append("if you have shapeshifted")
         if any(kw in low for kw in niche_kws):
             continue
         if "while wielding a martial weapon" in low and float(stat_weights.get("spell_damage", 0.0)) > float(stat_weights.get("attack_damage", 0.0)):
@@ -648,7 +671,9 @@ def score_stat_lines(
 
         # Handle negative modifiers & discount local/conditional modifiers accurately.
         scale = 0.35 if low.startswith("bonded:") else 1.0
-        if "from equipped " in low:
+        if "from equipped body armour" in low:
+            scale *= 0.50
+        elif "from equipped " in low:
             # Single-slot local % defense is ~25% of global % defense!
             scale *= 0.25
         if "if you've used a mana flask" in low:
@@ -657,6 +682,33 @@ def score_stat_lines(
             scale *= 0.55
         elif "if you haven't dealt a critical hit recently" in low:
             scale *= 0.25
+        # Realistic uptime scaling for rare/emergency and situational conditionals
+        if any(kw in low for kw in (
+            "while on low life",
+            "when on low life",
+            "while you have no life flask",
+            "if you have been heavy stunned recently",
+            "while sprinting",
+            "while frozen",
+            "while ignited",
+            "while shocked",
+            "while bleeding",
+        )):
+            scale *= 0.20
+        elif any(kw in low for kw in (
+            "while surrounded",
+            "while on full life",
+            "if you have been hit recently",
+            "if you haven't been hit recently",
+            "while moving",
+        )):
+            scale *= 0.45
+        elif any(kw in low for kw in (
+            "opening blows",
+            "against maimed enemies",
+            "while you have an ally in your presence",
+        )):
+            scale *= 0.40
         if "reduced " in low and "reduced mana cost" not in low and "reduced flask" not in low and "reduced attribute" not in low and "reduced slowing" not in low and "reduced movement speed penalty" not in low and "reduced effect of" not in low and "reduced magnitude of" not in low:
             scale *= -1.0
 
